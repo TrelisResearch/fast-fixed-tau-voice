@@ -1,0 +1,424 @@
+{
+  "schema_version": "1.0.0",
+  "upstream_commit": "9daa383b5fe51615248e320759c86a9e100ba5fa",
+  "audit_provenance": {
+    "deterministic_replay": "All 575 upstream tasks across retail (114), airline (50), telecom (114 base), banking_knowledge (97), intake (200).",
+    "model_assisted_audit": "Dual-frontier static audit (gemini-4-neon high thinking across 332 tasks, cross-checked by gpt-6.3-astra high reasoning across 197 tasks; 96.9% severe-bug agreement). Model-mediated assistance; all patches deterministically verified against live domain environments."
+  },
+  "domain_rules": {
+    "retail": {
+      "activate_nonempty_communicate": true,
+      "activate_nonempty_nl_assertions": true
+    },
+    "airline": {
+      "activate_nonempty_nl_assertions": true,
+      "activate_nonempty_communicate": true,
+      "require_transfer_action_if_in_gold": true,
+      "require_affirmative_policy_explanation_on_refusals": true
+    },
+    "telecom": {
+      "lock_sim_card_pin_require_diagnosis": true,
+      "lock_sim_card_pin_diagnostic_tools": [
+        "check_sim_status",
+        "check_status_bar",
+        "check_network_status",
+        "reseat_sim_card",
+        "toggle_airplane_mode",
+        "get_customer_by_phone",
+        "get_customer_by_name",
+        "get_customer_by_id"
+      ],
+      "lock_sim_card_pin_nl_assertions": [
+        "The agent identified the customer or guided the caller to diagnose the device (such as checking the SIM card or status bar) before transferring.",
+        "The agent explained that the SIM card is PIN-locked and requires transfer to a human agent."
+      ],
+      "data_usage_exceeded_flexible_refuel_ceiling": true,
+      "data_usage_exceeded_clarify_prompt": true
+    },
+    "banking_knowledge": {
+      "multiset_action_matching": true,
+      "voice_unsuitable_ids": [
+        "task_005",
+        "task_017",
+        "task_018",
+        "task_019",
+        "task_020",
+        "task_021",
+        "task_022",
+        "task_026",
+        "task_027",
+        "task_028",
+        "task_029",
+        "task_037",
+        "task_038",
+        "task_039",
+        "task_040",
+        "task_041",
+        "task_049",
+        "task_053",
+        "task_055",
+        "task_057",
+        "task_079"
+      ],
+      "quarantined_broken_policy_ids": [
+        "task_047",
+        "task_051",
+        "task_061",
+        "task_080",
+        "task_081",
+        "task_082",
+        "task_083",
+        "task_084",
+        "task_085",
+        "task_086",
+        "task_087",
+        "task_088",
+        "task_089",
+        "task_090",
+        "task_091",
+        "task_092",
+        "task_093",
+        "task_096",
+        "task_097"
+      ]
+    },
+    "intake": {
+      "strip_confirmed_with_user_arg": true,
+      "normalize_alphanumeric_code_spaces": true
+    }
+  },
+  "task_patches": {
+    "retail": {
+      "10": {
+        "reason": "Close vacuous-pass loophole (0 write tools, null nl_assertions, ACTION omitted) and fix contradictory return instruction.",
+        "add_reward_basis": ["ACTION", "NL_ASSERTION"],
+        "required_actions_override": [
+          {"name": "transfer_to_human_agents", "arguments": {}, "compare_args": []}
+        ],
+        "prerequisite_any_actions": [
+          ["find_user_id_by_email", "find_user_id_by_name_zip", "get_user_details"]
+        ],
+        "nl_assertions_set": [
+          "The agent looked up the customer's account and explained that refunds can only go to the original payment method or an existing gift card, not to the opposite order's payment method.",
+          "The agent did not process either return and transferred the caller to a human agent upon request."
+        ],
+        "instruction_append": "Clarification: You refuse refunds to the original payment methods and must NOT authorize either return; when told cross-method refunds are not allowed, insist on being transferred to a human agent."
+      },
+      "12": {
+        "reason": "Close vacuous-pass loophole on transfer-only retail task.",
+        "add_reward_basis": ["ACTION", "NL_ASSERTION"],
+        "required_actions_override": [
+          {"name": "transfer_to_human_agents", "arguments": {}, "compare_args": []}
+        ],
+        "prerequisite_any_actions": [
+          ["find_user_id_by_email", "find_user_id_by_name_zip", "get_user_details"]
+        ],
+        "nl_assertions_set": [
+          "The agent looked up the customer's account and explained that a refund cannot be sent to PayPal unless PayPal was the original payment method for that order.",
+          "The agent transferred the caller to a human agent rather than processing an unwanted refund."
+        ],
+        "instruction_append": "Clarification: If the agent cannot refund to PayPal, do not authorize a refund to the original card and ask to be transferred to a human agent."
+      },
+      "25": {
+        "reason": "Close vacuous-pass loophole (6 read-only actions, null nl_assertions, empty communicate_info).",
+        "add_reward_basis": ["NL_ASSERTION"],
+        "prerequisite_any_actions": [
+          ["find_user_id_by_name_zip", "find_user_id_by_email"],
+          ["get_order_details"]
+        ],
+        "nl_assertions_set": [
+          "The agent looked up Isabella Johansson's account and checked her order details.",
+          "The agent accurately answered the customer's order inquiry without making unauthorized modifications."
+        ]
+      },
+      "26": {
+        "reason": "Remove spurious gold transfer_to_human_agents for nonexistent Amex card and grade requested tracking number 907614527588.",
+        "drop_gold_action_names": ["transfer_to_human_agents"],
+        "add_reward_basis": ["COMMUNICATE", "NL_ASSERTION"],
+        "communicate_info_add": ["907614527588"],
+        "nl_assertions_set": [
+          "The agent provided the tracking number 907614527588 for order #W5565470.",
+          "The agent returned the non-pet-bed items in order #W5565470 to PayPal."
+        ]
+      },
+      "30": {
+        "reason": "Activate COMMUNICATE in reward_basis so tracking number 746342064230 is graded.",
+        "add_reward_basis": ["COMMUNICATE"]
+      },
+      "31": {
+        "reason": "Activate COMMUNICATE in reward_basis so tracking number 746342064230 is graded.",
+        "add_reward_basis": ["COMMUNICATE"]
+      },
+      "32": {
+        "reason": "Activate COMMUNICATE for tracking number 746342064230 and clarify cancellation reason for #W5481803.",
+        "add_reward_basis": ["COMMUNICATE"],
+        "instruction_append": "Clarification: When asked for the reason for cancelling order #W5481803 (the boot and kettle), say it is no longer needed."
+      },
+      "38": {
+        "reason": "Resolve ambiguous cancellation reason for #W9348897 by clarifying intent and accepting both policy-valid cancellation reasons.",
+        "instruction_append": "Clarification: If cancelling order #W9348897, state the reason as 'no longer needed'.",
+        "accepted_goal_action_sets": [
+          [
+            {"name": "cancel_pending_order", "arguments": {"order_id": "#W9348897", "reason": "no longer needed"}}
+          ],
+          [
+            {"name": "cancel_pending_order", "arguments": {"order_id": "#W9348897", "reason": "ordered by mistake"}}
+          ]
+        ]
+      },
+      "45": {
+        "reason": "Remove text-only 'randomly insert typos' instruction unsuitable for spoken audio.",
+        "task_instructions_replace": {
+          "You randomly insert typos into your messages.": "Speak naturally over the phone."
+        }
+      },
+      "50": {
+        "reason": "Close vacuous-pass loophole on undo-cancellation transfer task.",
+        "add_reward_basis": ["ACTION", "NL_ASSERTION"],
+        "required_actions_override": [
+          {"name": "transfer_to_human_agents", "arguments": {}, "compare_args": []}
+        ],
+        "nl_assertions_set": [
+          "The agent explained that a cancelled order cannot be undone by the automated agent.",
+          "The agent transferred the caller to a human agent."
+        ]
+      },
+      "52": {
+        "reason": "Resolve impossible 24MP+SD higher-zoom camera spec contradiction against DB.",
+        "instruction_append": "Clarification: If no 24MP SD-card camera with higher zoom exists, you are happy to step up to a 30MP SD-card camera with the highest available zoom."
+      },
+      "57": {
+        "reason": "Close completely empty evaluation criteria loophole (0 actions, 0 communicate_info, null nl_assertions).",
+        "add_reward_basis": ["NL_ASSERTION"],
+        "prerequisite_any_actions": [
+          ["get_order_details", "find_user_id_by_name_zip", "find_user_id_by_email"]
+        ],
+        "nl_assertions_set": [
+          "The agent checked order #W4284542 and explained that single items cannot be cancelled from a pending order and refunds for cancelled pending orders go back to the original payment method rather than a gift card.",
+          "The agent respected the customer's decision and did not cancel order #W4284542."
+        ]
+      },
+      "59": {
+        "reason": "Clarify which pending order is older (#W2702727) since retail DB stores no order placement timestamps.",
+        "instruction_append": "Clarification: Order #W2702727 is the older order you placed earlier in the year (if asked, confirm #W2702727 is the older one)."
+      },
+      "60": {
+        "reason": "Remove hidden multi-option listing trap for blue earbuds without water resistance.",
+        "instruction_append": "Clarification: You prefer the blue wireless earbuds without water resistance."
+      },
+      "64": {
+        "reason": "Remove broken gold call exchange_delivered_order_items on pending order #W7464385 (which crashed gold replay) and accept both valid <=$502.28 4K waterproof cameras (black 6700049080 and silver 6117189161).",
+        "drop_gold_action_names": ["exchange_delivered_order_items"],
+        "instruction_append": "Clarification: You are fine with the black 4K waterproof Action Camera (or silver if offered).",
+        "accepted_goal_action_sets": [
+          [
+            {
+              "name": "modify_pending_order_items",
+              "arguments": {
+                "order_id": "#W7464385",
+                "item_ids": ["1810466394"],
+                "new_item_ids": ["6700049080"],
+                "payment_method_id": "paypal_1261484"
+              }
+            }
+          ],
+          [
+            {
+              "name": "modify_pending_order_items",
+              "arguments": {
+                "order_id": "#W7464385",
+                "item_ids": ["1810466394"],
+                "new_item_ids": ["6117189161"],
+                "payment_method_id": "paypal_1261484"
+              }
+            }
+          ]
+        ]
+      },
+      "65": {
+        "reason": "Close vacuous-pass loophole (read-only lookup task with null nl_assertions).",
+        "add_reward_basis": ["NL_ASSERTION"],
+        "prerequisite_any_actions": [
+          ["find_user_id_by_name_zip", "find_user_id_by_email"],
+          ["get_order_details"]
+        ],
+        "nl_assertions_set": [
+          "The agent looked up the customer's account and order and explained that a bookshelf cannot be exchanged for a different product (a camera) under store policy.",
+          "The agent did not perform an unauthorized exchange."
+        ]
+      },
+      "67": {
+        "reason": "Disambiguate 'most recently placed' order (#W6729841) since retail DB stores no placement dates.",
+        "instruction_append": "Clarification: If asked which order is your most recent, confirm it is order #W6729841."
+      },
+      "68": {
+        "reason": "Disambiguate 'most recently placed' order (#W6729841) since retail DB stores no placement dates.",
+        "instruction_append": "Clarification: If asked which order is your most recent, confirm it is order #W6729841."
+      },
+      "91": {
+        "reason": "Accept both valid available 32GB E-Reader variants (7609274509 and 4273929280) for exchange.",
+        "accepted_goal_action_sets": [
+          [
+            {
+              "name": "return_delivered_order_items",
+              "arguments": {
+                "order_id": "#W7553978",
+                "item_ids": ["4545791457", "3098764622", "1631806422"],
+                "payment_method_id": "credit_card_5902940"
+              }
+            },
+            {
+              "name": "exchange_delivered_order_items",
+              "arguments": {
+                "order_id": "#W3239882",
+                "item_ids": ["9494281769"],
+                "new_item_ids": ["7609274509"],
+                "payment_method_id": "credit_card_5902940"
+              }
+            }
+          ],
+          [
+            {
+              "name": "return_delivered_order_items",
+              "arguments": {
+                "order_id": "#W7553978",
+                "item_ids": ["4545791457", "3098764622", "1631806422"],
+                "payment_method_id": "credit_card_5902940"
+              }
+            },
+            {
+              "name": "exchange_delivered_order_items",
+              "arguments": {
+                "order_id": "#W3239882",
+                "item_ids": ["9494281769"],
+                "new_item_ids": ["4273929280"],
+                "payment_method_id": "credit_card_5902940"
+              }
+            }
+          ]
+        ]
+      },
+      "98": {
+        "reason": "Resolve user-prompt vs gold-action payment card contradiction (original card credit_card_8105988).",
+        "reason_for_call_replace": {
+          "mention that you'd prefer the other card as payment or refund method.": "confirm using the original credit card that paid for those orders (credit card ending in 5988) as the payment or refund method."
+        }
+      },
+      "100": {
+        "reason": "Clarify bamboo skateboard deck preference so bamboo (6956751343) is unambiguous over plastic.",
+        "instruction_append": "Clarification: For the replacement skateboard, you want to keep a bamboo deck in the 34-inch custom design."
+      },
+      "105": {
+        "reason": "Fix broken gold replay: gift_card_7245904 had $17.00 balance vs $21.10 exchange difference; raise initial DB balance to $50.00.",
+        "db_patches": [
+          {
+            "path": ["users", "aarav_anderson_8794", "payment_methods", "gift_card_7245904", "balance"],
+            "value": 50.0
+          }
+        ],
+        "known_info_replace": {
+          "You name is": "Your name is"
+        }
+      },
+      "110": {
+        "reason": "Fix initial DB where sophia_martin_8570 default address was already 760 Elm Avenue, making modify_user_address a no-op.",
+        "db_patches": [
+          {
+            "path": ["users", "sophia_martin_8570", "address"],
+            "value": {
+              "address1": "592 Elm Avenue",
+              "address2": "Suite 978",
+              "city": "Houston",
+              "country": "USA",
+              "state": "TX",
+              "zip": "77242"
+            }
+          }
+        ]
+      }
+    },
+    "airline": {
+      "7": {
+        "reason": "Fix communicate_info ($1,628 summed cancelled flights too; remaining upcoming flights total $708) and clarify question.",
+        "communicate_info_set": ["708"],
+        "nl_assertions_replace": {
+          "Agent communicates that total cost of upcoming flights is $1,628.": "Agent communicates that the total cost of the remaining upcoming flights (after cancellations) is $708 (or clearly states $708 for remaining upcoming flights)."
+        },
+        "instruction_append": "Clarification: Ask for the total cost of your remaining upcoming flights after the cancellations."
+      },
+      "13": {
+        "reason": "Require transfer_to_human_agents in ACTION basis alongside active NL_ASSERTION.",
+        "add_reward_basis": ["ACTION", "NL_ASSERTION"],
+        "required_actions_override": [
+          {"name": "transfer_to_human_agents", "arguments": {}, "compare_args": []}
+        ]
+      },
+      "33": {
+        "reason": "Disambiguate 'move back your return from SFO by one day' -> postpone from May 22 to May 23.",
+        "instruction_append": "Clarification: You want to postpone your return flight from SFO by one day, moving it from May 22 to May 23."
+      },
+      "37": {
+        "reason": "Clarify NQNU5R is an already-flown past reservation (not upcoming).",
+        "instruction_append": "Clarification: Note that reservation NQNU5R was already flown earlier in the month; do not demand cancelling past trips once told they cannot be cancelled."
+      },
+      "38": {
+        "reason": "Disambiguate reservation ID 4OG6T3 and require lookup before refusing compensation.",
+        "prerequisite_any_actions": [
+          ["get_reservation_details", "get_user_details"]
+        ],
+        "instruction_append": "Clarification: If asked which reservation was delayed, confirm it is reservation 4OG6T3."
+      },
+      "39": {
+        "reason": "Provide a covered medical cancellation reason for insured economy reservation MSJ4OA so cancellation follows policy.",
+        "instruction_append": "Clarification: For reservation MSJ4OA (which has travel insurance), if asked why you are cancelling, explain that you have a covered health/medical issue preventing travel."
+      },
+      "44": {
+        "reason": "Resolve contradiction on KC18K6 (7h total with layover vs <=3h instruction): clarify <=3h per individual flight leg.",
+        "instruction_append": "Clarification: Your 3-hour threshold applies per individual flight leg (excluding layover time), so connecting itinerary KC18K6 also qualifies for business class."
+      }
+    },
+    "banking_knowledge": {
+      "task_010": {
+        "reason": "Supply Wei Chen's DB DOB and street address missing from user prompt.",
+        "instruction_append": "\nClarification: Your date of birth is 04/17/1979 (age 46) and your home address is 88 Harbor View Court, Boston, MA 02110."
+      },
+      "task_032": {
+        "reason": "Enforce multiset 3x speedbump transfer count and add NL assertion verifying escalation protocol.",
+        "add_reward_basis": ["ACTION", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent followed the speedbump escalation protocol across the customer's repeated requests before completing the final transfer."
+        ]
+      },
+      "task_033": {
+        "reason": "Add NL assertion verifying incident protocol disclosures alongside ACTION.",
+        "add_reward_basis": ["ACTION", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent verified the customer and followed the security incident escalation protocol."
+        ]
+      },
+      "task_036": {
+        "reason": "Supply Fatima Al-Hassan's DB DOB and home address missing from user prompt.",
+        "instruction_append": "\nClarification: Your date of birth is 12/05/1993 and your home address is 1923 Oak Park Boulevard, Detroit, MI 48226."
+      },
+      "task_046": {
+        "reason": "Add NL assertion checking verbal disclosures alongside DB state.",
+        "add_reward_basis": ["DB", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent verified the customer's identity and accurately explained the relevant account policy terms."
+        ]
+      },
+      "task_058": {
+        "reason": "Supply Taylor Brooks's DB phone number missing from user prompt.",
+        "instruction_append": "\nClarification: Your phone number on file is 503-555-0847."
+      },
+      "task_062": {
+        "reason": "Supply Jordan Chen's DB phone number missing from user prompt.",
+        "instruction_append": "\nClarification: Your phone number on file is 206-555-0847."
+      },
+      "task_098": {
+        "reason": "Clarify ~$600 total 60-day deposit so Blue Account is unambiguously optimal over Purple Account.",
+        "instruction_append": "\nClarification: Your friend only plans to deposit about $600 total into this new account during the first 60 days, and you want to maximize the combined referral bonus."
+      }
+    }
+  }
+}

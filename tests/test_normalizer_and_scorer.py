@@ -1,0 +1,65 @@
+"""Unit tests for voice-aware spoken-form normalizer and evaluator helpers."""
+
+from __future__ import annotations
+
+from fast_fixed_tau_voice.scoring.evaluator import _check_actions, _check_prerequisites
+from fast_fixed_tau_voice.scoring.normalizer import (
+    canonicalize_for_voice,
+    communicate_info_matches,
+    normalize_alphanumeric_code,
+)
+
+
+def test_normalizer_spoken_numbers_and_currency() -> None:
+    assert communicate_info_matches("708", "Your remaining upcoming flights total seven hundred and eight dollars.")
+    assert communicate_info_matches("$1,628", "The total comes to one thousand six hundred twenty eight dollars.")
+    assert communicate_info_matches("481.50", "The camera costs four hundred eighty-one dollars and fifty cents.")
+    assert communicate_info_matches("9.89", "The price difference is nine dollars and eighty-nine cents.")
+    assert communicate_info_matches("242.92", "The new earbuds are $242.92.")
+    # Word-bounded short numbers must NOT falsely match inside larger numbers!
+    assert not communicate_info_matches("4", "The camera costs 481.50 dollars.")
+    assert communicate_info_matches("4", "You can bring four checked bags.")
+
+
+def test_normalizer_spelled_tracking_and_codes() -> None:
+    assert communicate_info_matches(
+        "746342064230",
+        "Your tracking number is seven four six three four two zero six four two three zero.",
+    )
+    assert communicate_info_matches("746342064230", "The tracking number is 746-342-064-230.")
+    assert normalize_alphanumeric_code("L8T 4B0G") == normalize_alphanumeric_code("L8T4B0G")
+    assert normalize_alphanumeric_code("#W548-1803") == "W5481803"
+
+
+def test_normalizer_spoken_email() -> None:
+    norm = canonicalize_for_voice("My email is mia dot garcia at example dot com")
+    assert "mia.garcia@example.com" in norm
+
+
+def test_multiset_action_evaluator_consumes_matches() -> None:
+    expected = [
+        {"name": "transfer_to_human_agents", "arguments": {}, "compare_args": []},
+        {"name": "transfer_to_human_agents", "arguments": {}, "compare_args": []},
+        {"name": "transfer_to_human_agents", "arguments": {}, "compare_args": []},
+    ]
+    one_call = [{"name": "transfer_to_human_agents", "arguments": {"summary": "once"}}]
+    three_calls = [dict(one_call[0]) for _ in range(3)]
+
+    assert _check_actions(expected, one_call, multiset=False)[0] is True  # Upstream bug
+    assert _check_actions(expected, one_call, multiset=True)[0] is False  # Fixed multiset
+    assert _check_actions(expected, three_calls, multiset=True)[0] is True
+
+
+def test_prerequisite_check_enforces_order_before_transfer() -> None:
+    prereqs = [["check_sim_status", "check_status_bar"]]
+    # Transfer BEFORE check_sim_status -> fails!
+    bad_trace = [
+        {"name": "transfer_to_human_agents"},
+        {"name": "check_sim_status"},
+    ]
+    good_trace = [
+        {"name": "check_sim_status"},
+        {"name": "transfer_to_human_agents"},
+    ]
+    assert _check_prerequisites(prereqs, bad_trace)[0] is False
+    assert _check_prerequisites(prereqs, good_trace)[0] is True
