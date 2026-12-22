@@ -339,7 +339,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--agent-voice", default=None)
         sp.add_argument("--agent-url", default=None)
         sp.add_argument("--channel", default="clean-16k", choices=["clean-16k", "telephony-8k"])
-        sp.add_argument("--max-call-s", type=float, default=None, help="Per-call cap in seconds (defaults: 320s telecom, 300s banking, 240s others).")
+        sp.add_argument("--max-call-s", type=float, default=None, help="Per-call cap in seconds (defaults: 420s retail/airline/telecom/banking, 300s intake).")
         sp.add_argument("--max-turns", type=int, default=24)
         sp.add_argument("--clock", default="realtime", choices=["realtime", "fast"])
         sp.add_argument("--no-audio", action="store_true", help="Skip saving stereo WAV recordings.")

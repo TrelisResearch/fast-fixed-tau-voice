@@ -624,11 +624,11 @@ async def _blind_transcribe(speech: SpeechBackend, turn_pcm_24k: np.ndarray, end
 
 
 DOMAIN_DEFAULT_MAX_CALL_S: dict[str, float] = {
-    "retail": 240.0,
-    "airline": 240.0,
-    "telecom": 320.0,
-    "banking_knowledge": 300.0,
-    "intake": 240.0,
+    "retail": 420.0,
+    "airline": 420.0,
+    "telecom": 420.0,
+    "banking_knowledge": 420.0,
+    "intake": 300.0,
 }
 
 
