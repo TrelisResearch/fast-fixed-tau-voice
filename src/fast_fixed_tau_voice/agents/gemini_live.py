@@ -132,6 +132,7 @@ class GeminiLiveSocket(VendorSocket):
                     "result": payload,
                 },
                 ensure_ascii=False,
+                default=str,
             )
         )
 

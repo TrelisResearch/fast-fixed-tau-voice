@@ -187,7 +187,7 @@ class BlindCallerSimulator:
                         {
                             "role": "tool",
                             "tool_call_id": tc.get("id") or f"ucall_{len(recorded_user_tools)}",
-                            "content": json.dumps(out, ensure_ascii=False) if not isinstance(out, str) else out,
+                            "content": json.dumps(out, ensure_ascii=False, default=str) if not isinstance(out, str) else out,
                         }
                     )
                 continue

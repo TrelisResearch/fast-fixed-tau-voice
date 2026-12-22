@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import datetime
+import decimal
+import enum
 import json
 import time
 from dataclasses import dataclass
@@ -147,12 +150,18 @@ def resolve_agent_preset(
 
 
 def _to_jsonable(val: Any) -> Any:
-    """Convert Pydantic models and nested structures into plain JSON-serializable Python objects."""
+    """Convert Pydantic models, dates, enums, and nested structures into plain JSON-serializable objects."""
     if hasattr(val, "model_dump"):
-        return val.model_dump(mode="json")
+        return _to_jsonable(val.model_dump(mode="json"))
+    if isinstance(val, (datetime.datetime, datetime.date)):
+        return val.isoformat()
+    if isinstance(val, enum.Enum):
+        return val.value
+    if isinstance(val, decimal.Decimal):
+        return float(val)
     if isinstance(val, dict):
         return {str(k): _to_jsonable(v) for k, v in val.items()}
-    if isinstance(val, (list, tuple)):
+    if isinstance(val, (list, tuple, set)):
         return [_to_jsonable(v) for v in val]
     return val
 
@@ -187,10 +196,13 @@ class _LiveVoiceCall:
         silence_bytes = silence.tobytes()
         fast = self.limits.clock_mode == "fast"
         try:
+            next_due = self.now()
             while True:
                 if not fast:
-                    due = (self.sent_frames + 1) * FRAME_S
-                    wait = due - self.now()
+                    now = self.now()
+                    # Never burst faster than ~1.12x real-time (OpenAI GPT-Live rejects bursts > 1.2x).
+                    next_due = max(next_due + FRAME_S, now + FRAME_S * 0.88) if next_due + FRAME_S < now else next_due + FRAME_S
+                    wait = next_due - now
                     if wait > 0:
                         await asyncio.sleep(wait)
                 else:
@@ -269,7 +281,9 @@ class _LiveVoiceCall:
                 }
             )
             self.pending_tools = max(0, self.pending_tools - 1)
-            await self.ws.send(json.dumps({"type": "tool.result", "call_id": call_id, "content": res}, ensure_ascii=False))
+            await self.ws.send(
+                json.dumps({"type": "tool.result", "call_id": call_id, "content": res}, ensure_ascii=False, default=str)
+            )
         elif etype == "error":
             detail = event.get("detail") or event.get("message") or event.get("code") or "unknown error"
             raise ConnectionError(f"Voice endpoint error: {detail}")
@@ -649,7 +663,7 @@ async def hold_benchmark(
                         async with write_lock:
                             existing[pt.task_id] = rec
                             with calls_path.open("a", encoding="utf-8") as fh:
-                                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                                fh.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
                         if progress_cb:
                             progress_cb(pt.task_id, "done", rec)
                         return

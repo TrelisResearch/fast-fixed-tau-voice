@@ -129,7 +129,7 @@ class GptLiveSocket(VendorSocket):
         )
 
     async def answer(self, call_id: str, result: Any) -> None:
-        out_str = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+        out_str = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, default=str)
         await self.ws.send(
             json.dumps(
                 {
