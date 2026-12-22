@@ -143,8 +143,8 @@ class BlindCallerSimulator:
         self.messages.append({"role": "user", "content": user_content})
         recorded_user_tools: list[dict[str, Any]] = []
 
-        # Allow up to 4 user-tool rounds before producing the spoken reply
-        for _ in range(4):
+        # Allow up to 8 user-tool rounds before producing the spoken reply (complex Telecom tasks may check 5-6 settings).
+        for _ in range(8):
             tools = self.user_tools_schema if (allow_user_tools and self.user_tools_schema) else None
             res = await self.llm.complete(
                 messages=self.messages,

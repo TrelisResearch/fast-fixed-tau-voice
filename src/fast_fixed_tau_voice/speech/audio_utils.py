@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import re
+import uuid
 import wave
 from pathlib import Path
 
@@ -12,6 +14,21 @@ import numpy as np
 
 INPUT_RATE = 16_000
 OUTPUT_RATE = 24_000
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Write bytes atomically via temp file + os.replace so concurrent workers never read partial WAVs."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 
 def pcm_sha256(pcm: bytes | np.ndarray) -> str:

@@ -15,7 +15,13 @@ from rich.table import Table
 
 from fast_fixed_tau_voice import SUPPORTED_DOMAINS, UPSTREAM_TAU2_COMMIT, __version__
 from fast_fixed_tau_voice.patches.patch_engine import load_patch_manifest, load_tasks, select_tier_tasks
-from fast_fixed_tau_voice.runner.engine import CallLimits, RunConfig, hold_benchmark, resolve_agent_preset
+from fast_fixed_tau_voice.runner.engine import (
+    DOMAIN_DEFAULT_MAX_CALL_S,
+    CallLimits,
+    RunConfig,
+    hold_benchmark,
+    resolve_agent_preset,
+)
 from fast_fixed_tau_voice.scoring.compare import compare_runs, summarize_scores
 from fast_fixed_tau_voice.scoring.evaluator import evaluate_calls_batch, replay_gold_db_hash
 from fast_fixed_tau_voice.simulator.llm_client import ChatLLMClient
@@ -108,8 +114,9 @@ async def _run_hold(args: argparse.Namespace) -> tuple[list[dict[str, Any]], dic
         ws_url=args.agent_url,
     )
     speech = _make_speech_backend(args)
+    max_call_s = args.max_call_s if args.max_call_s is not None else DOMAIN_DEFAULT_MAX_CALL_S.get(args.domain, 240.0)
     limits = CallLimits(
-        max_call_s=args.max_call_s,
+        max_call_s=max_call_s,
         max_turns=args.max_turns,
         clock_mode=args.clock,
     )
@@ -277,7 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--agent-voice", default=None)
         sp.add_argument("--agent-url", default=None)
         sp.add_argument("--channel", default="clean-16k", choices=["clean-16k", "telephony-8k"])
-        sp.add_argument("--max-call-s", type=float, default=240.0)
+        sp.add_argument("--max-call-s", type=float, default=None, help="Per-call cap in seconds (defaults: 320s telecom, 300s banking, 240s others).")
         sp.add_argument("--max-turns", type=int, default=24)
         sp.add_argument("--clock", default="realtime", choices=["realtime", "fast"])
         sp.add_argument("--no-audio", action="store_true", help="Skip saving stereo WAV recordings.")

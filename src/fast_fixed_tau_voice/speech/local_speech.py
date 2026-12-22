@@ -18,6 +18,7 @@ import numpy as np
 from fast_fixed_tau_voice.speech.audio_utils import (
     INPUT_RATE,
     apply_telephony_8k_filter,
+    atomic_write_bytes,
     format_for_tts,
     pcm16_to_wav_bytes,
     resample_pcm16,
@@ -73,9 +74,12 @@ class LocalSpeechBackend:
         v = voice or self.voice
         cpath = self._cache_path(cleaned, v)
         if cpath.is_file():
-            self.tts_cache_hits += 1
-            pcm, sr = wav_bytes_to_pcm16(cpath.read_bytes())
-            return resample_pcm16(pcm, sr, INPUT_RATE)
+            try:
+                pcm, sr = wav_bytes_to_pcm16(cpath.read_bytes())
+                self.tts_cache_hits += 1
+                return resample_pcm16(pcm, sr, INPUT_RATE)
+            except Exception:
+                pass
 
         resp = await self._client.post(
             self.tts_endpoint,
@@ -93,7 +97,7 @@ class LocalSpeechBackend:
         pcm_16k = resample_pcm16(pcm, sr, INPUT_RATE)
         if self.channel == "telephony-8k":
             pcm_16k = apply_telephony_8k_filter(pcm_16k)
-        cpath.write_bytes(pcm16_to_wav_bytes(pcm_16k, INPUT_RATE))
+        atomic_write_bytes(cpath, pcm16_to_wav_bytes(pcm_16k, INPUT_RATE))
         return pcm_16k
 
     async def transcribe(self, pcm: np.ndarray, *, sample_rate: int = 24_000) -> str:

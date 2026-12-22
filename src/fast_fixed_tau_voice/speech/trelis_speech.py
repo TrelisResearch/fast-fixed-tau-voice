@@ -21,6 +21,7 @@ import numpy as np
 from fast_fixed_tau_voice.speech.audio_utils import (
     INPUT_RATE,
     apply_telephony_8k_filter,
+    atomic_write_bytes,
     format_for_tts,
     pcm16_to_wav_bytes,
     resample_pcm16,
@@ -92,9 +93,13 @@ class TrelisSpeechBackend:
         v = voice or self.voice
         cpath = self._cache_path(cleaned, v)
         if cpath.is_file():
-            self.tts_cache_hits += 1
-            pcm, sr = wav_bytes_to_pcm16(cpath.read_bytes())
-            return resample_pcm16(pcm, sr, INPUT_RATE)
+            try:
+                pcm, sr = wav_bytes_to_pcm16(cpath.read_bytes())
+                self.tts_cache_hits += 1
+                return resample_pcm16(pcm, sr, INPUT_RATE)
+            except Exception:
+                # Corrupted or incomplete cached WAV: regenerate atomically below.
+                pass
 
         payload: dict[str, Any] = {
             "model": self.tts_model,
@@ -121,7 +126,7 @@ class TrelisSpeechBackend:
                     pcm_16k = apply_telephony_8k_filter(pcm_16k)
                 self.tts_calls += 1
                 self.tts_audio_s += pcm_16k.size / float(INPUT_RATE)
-                cpath.write_bytes(pcm16_to_wav_bytes(pcm_16k, INPUT_RATE))
+                atomic_write_bytes(cpath, pcm16_to_wav_bytes(pcm_16k, INPUT_RATE))
                 return pcm_16k
             except (TimeoutError, httpx.HTTPError) as exc:
                 last_exc = exc

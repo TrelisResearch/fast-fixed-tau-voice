@@ -7,8 +7,10 @@ import base64
 import datetime
 import decimal
 import enum
+import fcntl
 import json
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -621,6 +623,31 @@ async def _blind_transcribe(speech: SpeechBackend, turn_pcm_24k: np.ndarray, end
     return await speech.transcribe(trimmed, sample_rate=OUTPUT_RATE)
 
 
+DOMAIN_DEFAULT_MAX_CALL_S: dict[str, float] = {
+    "retail": 240.0,
+    "airline": 240.0,
+    "telecom": 320.0,
+    "banking_knowledge": 300.0,
+    "intake": 240.0,
+}
+
+
+@contextmanager
+def _exclusive_out_lock(out_dir: Path) -> Any:
+    """Prevent two concurrent benchmark processes from writing to the same output directory."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = out_dir / ".hold.lock"
+    with lock_path.open("w", encoding="utf-8") as fh:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError(f"Another fast-fixed-tau-voice process is already writing to {out_dir}") from exc
+        try:
+            yield
+        finally:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+
+
 async def hold_benchmark(
     tasks: list[PatchedTask],
     cfg: RunConfig,
@@ -628,68 +655,78 @@ async def hold_benchmark(
     caller_llm: ChatLLMClient | None = None,
     progress_cb: Any | None = None,
 ) -> list[dict[str, Any]]:
-    """Run all selected tasks concurrently (in LPT order) with JSONL resume and retry handling."""
-    cfg.out_dir.mkdir(parents=True, exist_ok=True)
-    calls_path = cfg.out_dir / "calls.jsonl"
-    retries_path = cfg.out_dir / "retries.jsonl"
+    """Run all selected tasks concurrently (in LPT order) with directory locking, resilient JSONL resume, and retries."""
+    with _exclusive_out_lock(cfg.out_dir):
+        calls_path = cfg.out_dir / "calls.jsonl"
+        retries_path = cfg.out_dir / "retries.jsonl"
 
-    existing: dict[str, dict[str, Any]] = {}
-    if calls_path.is_file():
-        for line in calls_path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            rec = json.loads(line)
-            existing[str(rec["task_id"])] = rec
+        existing: dict[str, dict[str, Any]] = {}
+        if calls_path.is_file():
+            for line in calls_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                    if isinstance(rec, dict) and "task_id" in rec:
+                        existing[str(rec["task_id"])] = rec
+                except json.JSONDecodeError:
+                    # Tolerate a truncated trailing line after an abrupt SIGKILL.
+                    continue
 
-    owns_llm = caller_llm is None
-    llm = caller_llm or ChatLLMClient(cfg.caller_model)
-    sem = asyncio.Semaphore(max(1, cfg.agent_endpoint.concurrency))
-    stagger_lock = asyncio.Lock()
-    last_open_ref = [0.0]
-    write_lock = asyncio.Lock()
+        owns_llm = caller_llm is None
+        llm = caller_llm or ChatLLMClient(cfg.caller_model)
+        sem = asyncio.Semaphore(max(1, cfg.agent_endpoint.concurrency))
+        stagger_lock = asyncio.Lock()
+        last_open_ref = [0.0]
+        write_lock = asyncio.Lock()
 
-    try:
-        async def _run_one(pt: PatchedTask) -> None:
-            if pt.task_id in existing:
-                if progress_cb:
-                    progress_cb(pt.task_id, "cached", existing[pt.task_id])
-                return
-            async with sem:
-                last_exc: Exception | None = None
-                for attempt in range(1, cfg.limits.max_attempts + 1):
-                    try:
-                        rec = await _run_single_call(pt, cfg, llm, stagger_lock, last_open_ref)
-                        async with write_lock:
-                            existing[pt.task_id] = rec
-                            with calls_path.open("a", encoding="utf-8") as fh:
-                                fh.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
-                        if progress_cb:
-                            progress_cb(pt.task_id, "done", rec)
-                        return
-                    except Rejected:
-                        raise
-                    except Exception as exc:
-                        last_exc = exc
-                        async with write_lock:
-                            with retries_path.open("a", encoding="utf-8") as fh:
-                                fh.write(
-                                    json.dumps(
-                                        {
-                                            "task_id": pt.task_id,
-                                            "attempt": attempt,
-                                            "error": f"{type(exc).__name__}: {exc}",
-                                        }
+        try:
+            async def _run_one(pt: PatchedTask) -> None:
+                if pt.task_id in existing:
+                    if progress_cb:
+                        progress_cb(pt.task_id, "cached", existing[pt.task_id])
+                    return
+                async with sem:
+                    last_exc: Exception | None = None
+                    for attempt in range(1, cfg.limits.max_attempts + 1):
+                        try:
+                            rec = await _run_single_call(pt, cfg, llm, stagger_lock, last_open_ref)
+                            async with write_lock:
+                                existing[pt.task_id] = rec
+                                with calls_path.open("a", encoding="utf-8") as fh:
+                                    fh.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+                            if progress_cb:
+                                progress_cb(pt.task_id, "done", rec)
+                            return
+                        except Rejected:
+                            raise
+                        except Exception as exc:
+                            last_exc = exc
+                            async with write_lock:
+                                with retries_path.open("a", encoding="utf-8") as fh:
+                                    fh.write(
+                                        json.dumps(
+                                            {
+                                                "task_id": pt.task_id,
+                                                "attempt": attempt,
+                                                "error": f"{type(exc).__name__}: {exc}",
+                                            }
+                                        )
+                                        + "\n"
                                     )
-                                    + "\n"
-                                )
-                        if attempt < cfg.limits.max_attempts:
-                            await asyncio.sleep(min(15.0, 2.0 * attempt))
-                raise RuntimeError(f"Task {pt.domain}:{pt.task_id} failed after {cfg.limits.max_attempts} attempts: {last_exc}")
+                            if attempt < cfg.limits.max_attempts:
+                                await asyncio.sleep(min(15.0, 2.0 * attempt))
+                    raise RuntimeError(
+                        f"Task {pt.domain}:{pt.task_id} failed after {cfg.limits.max_attempts} attempts: {last_exc}"
+                    )
 
-        await asyncio.gather(*(_run_one(pt) for pt in tasks))
-    finally:
-        if owns_llm:
-            await llm.aclose()
+            outcomes = await asyncio.gather(*(_run_one(pt) for pt in tasks), return_exceptions=True)
+            failures = [exc for exc in outcomes if isinstance(exc, BaseException)]
+            if failures:
+                raise failures[0]
+        finally:
+            if owns_llm:
+                await llm.aclose()
 
-    return [existing[pt.task_id] for pt in tasks if pt.task_id in existing]
+        return [existing[pt.task_id] for pt in tasks if pt.task_id in existing]

@@ -1,10 +1,23 @@
-"""Summary aggregation and fixed-vs-upstream side-by-side comparison."""
+"""Summary aggregation, 95% Wilson confidence intervals, and fast_fixed vs upstream comparison."""
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from fast_fixed_tau_voice.scoring.evaluator import ScoreRecord
+
+
+def wilson_ci_95(successes: int, total: int, z: float = 1.959964) -> tuple[float, float]:
+    """Exact 95% Wilson score confidence interval for a binomial proportion."""
+    if total <= 0:
+        return (0.0, 0.0)
+    p = successes / total
+    z2 = z * z
+    denom = 1.0 + z2 / total
+    center = (p + z2 / (2.0 * total)) / denom
+    margin = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * total)) / total)) / denom
+    return (round(max(0.0, center - margin), 4), round(min(1.0, center + margin), 4))
 
 
 def summarize_scores(records: list[ScoreRecord]) -> dict[str, Any]:
@@ -14,11 +27,13 @@ def summarize_scores(records: list[ScoreRecord]) -> dict[str, Any]:
             "total": 0,
             "raw_passed": 0,
             "raw_pass_rate": 0.0,
+            "raw_ci95": [0.0, 0.0],
             "simulator_faults": 0,
             "simulator_fault_rate": 0.0,
             "clean_total": 0,
             "clean_passed": 0,
             "clean_pass_rate": 0.0,
+            "clean_ci95": [0.0, 0.0],
             "gold_replay_errors": 0,
         }
 
@@ -32,11 +47,13 @@ def summarize_scores(records: list[ScoreRecord]) -> dict[str, Any]:
         "total": total,
         "raw_passed": raw_passed,
         "raw_pass_rate": round(raw_passed / total, 4),
+        "raw_ci95": list(wilson_ci_95(raw_passed, total)),
         "simulator_faults": sim_faults,
         "simulator_fault_rate": round(sim_faults / total, 4),
         "clean_total": len(clean_recs),
         "clean_passed": clean_passed,
         "clean_pass_rate": round(clean_passed / len(clean_recs), 4) if clean_recs else 0.0,
+        "clean_ci95": list(wilson_ci_95(clean_passed, len(clean_recs))),
         "gold_replay_errors": gold_errs,
     }
 

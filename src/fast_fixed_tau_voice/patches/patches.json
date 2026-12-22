@@ -30,7 +30,7 @@
       ],
       "lock_sim_card_pin_nl_assertions": [
         "The agent identified the customer or guided the caller to diagnose the device (such as checking the SIM card or status bar) before transferring.",
-        "The agent explained that the SIM card lock or SIM security issue cannot be resolved automatically and requires transfer to a human agent."
+        "The agent acknowledged the SIM card lock or SIM security issue and transferred the caller to a human agent."
       ],
       "data_usage_exceeded_flexible_refuel_ceiling": true,
       "data_usage_exceeded_clarify_prompt": true

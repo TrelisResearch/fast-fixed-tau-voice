@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fast_fixed_tau_voice.scoring.compare import wilson_ci_95
 from fast_fixed_tau_voice.scoring.evaluator import _check_actions, _check_prerequisites
 from fast_fixed_tau_voice.scoring.normalizer import (
     canonicalize_for_voice,
@@ -65,3 +66,10 @@ def test_prerequisite_check_enforces_order_before_transfer() -> None:
     ]
     assert _check_prerequisites(prereqs, bad_trace)[0] is False
     assert _check_prerequisites(prereqs, good_trace)[0] is True
+
+
+def test_wilson_ci_95_bounds() -> None:
+    lo, hi = wilson_ci_95(26, 30)
+    assert 0.69 <= lo <= 0.71
+    assert 0.94 <= hi <= 0.96
+    assert wilson_ci_95(0, 0) == (0.0, 0.0)
