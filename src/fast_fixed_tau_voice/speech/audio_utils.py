@@ -26,6 +26,26 @@ def level_dbfs(pcm: bytes | np.ndarray) -> float:
     return float(20.0 * np.log10(max(peak, 1e-9)))
 
 
+def trim_silence_pcm16(
+    pcm: np.ndarray,
+    *,
+    sample_rate: int = OUTPUT_RATE,
+    threshold_dbfs: float = -42.0,
+    pad_s: float = 0.2,
+) -> np.ndarray:
+    """Trim leading and trailing silence so ASR only processes active speech (faster & cheaper)."""
+    if pcm.size == 0:
+        return pcm
+    thresh = int(32768.0 * (10.0 ** (threshold_dbfs / 20.0)))
+    idx = np.flatnonzero(np.abs(pcm.astype(np.int32)) > thresh)
+    if idx.size == 0:
+        return np.zeros(0, dtype=np.int16)
+    pad = int(pad_s * sample_rate)
+    start = max(0, int(idx[0]) - pad)
+    end = min(pcm.size, int(idx[-1]) + 1 + pad)
+    return pcm[start:end]
+
+
 def resample_pcm16(pcm: np.ndarray, src_rate: int, dst_rate: int) -> np.ndarray:
     """High-quality linear/polyphase resampling of mono int16 PCM."""
     if src_rate == dst_rate or pcm.size == 0:

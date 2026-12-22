@@ -27,6 +27,7 @@ from fast_fixed_tau_voice.speech.audio_utils import (
     level_dbfs,
     pcm_sha256,
     save_dual_channel_wav,
+    trim_silence_pcm16,
 )
 from fast_fixed_tau_voice.speech.trelis_speech import MockSpeechBackend, SpeechBackend
 from fast_fixed_tau_voice.upstream import create_domain_environment, export_openai_tools
@@ -600,9 +601,10 @@ async def _blind_transcribe(speech: SpeechBackend, turn_pcm_24k: np.ndarray, end
     """
     if isinstance(speech, MockSpeechBackend):
         return endpoint_text
-    if turn_pcm_24k.size == 0 or level_dbfs(turn_pcm_24k) <= AUDIBLE_DBFS:
+    trimmed = trim_silence_pcm16(turn_pcm_24k, sample_rate=OUTPUT_RATE, threshold_dbfs=AUDIBLE_DBFS)
+    if trimmed.size == 0:
         return ""
-    return await speech.transcribe(turn_pcm_24k, sample_rate=OUTPUT_RATE)
+    return await speech.transcribe(trimmed, sample_rate=OUTPUT_RATE)
 
 
 async def hold_benchmark(
