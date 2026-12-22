@@ -10,10 +10,10 @@ Running upstream `tau2-bench` in voice mode is slow, throttled by hardcoded Elev
 
 | Domain | Upstream `tau2-bench` v2.0 Bug | What `fast-fixed-tau-voice` Fixes |
 | --- | --- | --- |
-| **Airline** (`50` tasks) | `evaluator.py:261` drops `nl_assertions` on all 50 tasks (`reward_basis` omits `NL_ASSERTION`). **A do-nothing agent scores 46.0% (`23/50`).** Plus broken gold math/dates on tasks `7, 33, 37, 38, 39, 44`. | Activates `NL_ASSERTION` + required transfer checks (do-nothing drops to **0.0%**), fixes `$1,628 -> $708` on Task `7`, disambiguates Tasks `33, 37, 38, 39, 44`. |
+| **Airline** (`50` tasks) | `evaluator.py:261` drops `nl_assertions` on all 50 tasks (`reward_basis` omits `NL_ASSERTION`). **A do-nothing agent scores 46.0% (`23/50`).** Plus broken gold math/dates and multi-valid-path ambiguities on tasks `7, 19, 29, 33, 37, 38, 39, 44`. | Activates `NL_ASSERTION` + required transfer checks (do-nothing drops to **0.0%**), fixes `$1,628 -> $708` on Task `7`, disambiguates Tasks `19, 29, 33, 37, 38, 39, 44`. |
 | **Retail** (`114` / `50` tasks) | `evaluator_env.py:112` swallows gold replay exceptions: **Tasks `64` and `105` throw during gold replay** (both in `retail_50`!), `6` tasks pass with zero work (do-nothing scores **5.3%+**), and `3` tasks (`30, 31, 32`) never grade their tracking number. | Fail-loud gold replay (**0 errors across all 575 tasks**), fixes Tasks `64` and `105`, closes all 6 vacuous tasks (`10, 12, 25, 50, 57, 65`), activates tracking-number checks (`30, 31, 32`), adds multi-valid goal DB matching (`38, 64, 91`). |
 | **Telecom** (`114` / `50` tasks) | All `lock_sim_card_pin` tasks (`9/50` in `telecom_50`, `18/114` base) check only `no_service` (already true at t=0) + `transfer_to_human_agents` with empty args: **an instant Turn-1 transfer scores 18.0%.** `data_usage_exceeded` (`20/50`) ambiguously says "willing to refuel 2.0 GB" while strictly requiring `== 2.0`. Workflow Step 3.6 omits post-APN reboot. | Blocks Turn-1 transfers via diagnostic prerequisite + NL assertions (**0.0%** for Turn-1 transfer), clarifies and accepts flexible refuel ceiling `<= 2.0 GB` when excellent speed is restored, patches Step 3.6 reboot guidance. |
-| **Banking Knowledge** (`97` tasks) | `evaluator_action.py:33-38` checks `any(match)` without consuming matched calls (1 transfer passes 3x on `task_032` and 8x on `task_034`). `21` tasks force dictating 10-16 char random hex IDs aloud. `9` KB docs prefix FICO credit scores with `$`. | Multiset (call-consuming) `ActionEvaluator`, scrubs `$` credit-score prefixes, patches missing verification fields (`task_010, 036, 058, 062, 098`), separates `--split voice-clean` from hex-dictation & policy-broken tasks (while keeping `--split upstream-compat` for exact upstream comparison). |
+| **Banking Knowledge** (`97` tasks) | `evaluator_action.py:33-38` checks `any(match)` without consuming matched calls (1 transfer passes 3x on `task_032` and 8x on `task_034`). `21` tasks force dictating 10-16 char random hex IDs aloud; `19` have broken policies. `9` KB docs prefix FICO credit scores with `$`. | Multiset (call-consuming) `ActionEvaluator`, scrubs `$` credit-score prefixes, patches all 21 remaining severe tasks (`task_008` through `task_102`, including multi-valid goal states on `task_056, 063, 071`), excludes the 40 quarantined hex-dictation / broken-policy tasks by default (`--include-quarantined` includes all 97). |
 | **Intake** (`200` tasks) | Cleanest domain; only needs `confirmed_with_user` stripping on gold replay and whitespace-tolerant code matching (`"L8T 4B0G"` == `"L8T4B0G"`). | Strips `confirmed_with_user`, normalizes alphanumeric code whitespace/hyphens in DB hashing, adds spoken-space policy note. |
 
 Every fix lives transparently in [src/fast_fixed_tau_voice/patches/patches.json](src/fast_fixed_tau_voice/patches/patches.json). Running `fast-fixed-tau-voice mark <run_dir> --compat both` scores the **exact same saved calls** under both `fast_fixed` and raw `upstream` scoring side-by-side.
@@ -31,19 +31,19 @@ uv run fast-fixed-tau-voice fetch
 # 2. Verify zero gold-replay errors across all 5 domains
 uv run fast-fixed-tau-voice audit-check
 
-# 3. Run a fast 20-task benchmark (~2-3 minutes at C=20) with one API key
+# 3. Run the full 150-task voice-v2 suite (~11-18 min wall clock at high concurrency) with one API key
 export TRELIS_API_KEY="tk_live_..."
 export GEMINI_API_KEY="..."   # or OPENAI_API_KEY for gpt-live-*
 
 uv run fast-fixed-tau-voice run \
-  --domain retail \
+  --suite voice-v2 \
   --agent gemini-live \
-  --tier fast \
-  --concurrency 20 \
   --caller-model trelis:fast-chat \
   --judge-model trelis:fast-chat \
-  --out runs/retail_gemini_live
+  --out runs/voice_v2_gemini_live
 ```
+
+Use `--domain retail` to run a single domain, or `--limit 10` for a quick stratified pilot before a full run.
 
 ## Bring Your Own LLM (OpenRouter / OpenAI / Gemini / Local vLLM)
 
@@ -69,7 +69,6 @@ uv run fast-fixed-tau-voice local-server --port 8100
 uv run fast-fixed-tau-voice run \
   --domain airline \
   --agent cascade \
-  --tier fast \
   --speech-backend local \
   --local-speech-url http://127.0.0.1:8100 \
   --caller-model local:your-model@http://127.0.0.1:8000/v1 \
@@ -81,19 +80,21 @@ uv run fast-fixed-tau-voice run \
 
 | `--agent` | Endpoint | Default Concurrency |
 | --- | --- | --- |
-| `cascade` | `WS wss://api.trelis.com/v1/duplex/speech?model=cascade` | `5` |
-| `gemini-live` | `gemini-live-1` (Live Interactions API) | `20` |
-| `gemini-live-duplex` | `gemini-live-duplex-1` (staggered 1.35 s opens for Google's 50/min cap) | `8` |
-| `gpt-live` / `gpt-live-luna` | `gpt-live-1.2` + `gpt-6-luna` reasoner | `20` |
-| `gpt-live-terra` | `gpt-live-1.2` + `gpt-6.1-terra` reasoner | `20` |
-| `gpt-live-astra` | `gpt-live-1.2` + `gpt-6.3-astra` reasoner | `20` |
+| `cascade` | `WS wss://api.trelis.com/v1/duplex/speech?model=cascade` | `16` (auto-backs off on lower account caps) |
+| `gemini-live` | `gemini-live-1` (Live Interactions API) | `36` |
+| `gemini-live-duplex` | `gemini-live-duplex-1` (staggered 1.35 s opens for Google's 50/min cap) | `24` |
+| `gpt-live` / `gpt-live-luna` | `gpt-live-1.2` + `gpt-6-luna` reasoner | `36` |
+| `gpt-live-terra` | `gpt-live-1.2` + `gpt-6.1-terra` reasoner | `36` |
+| `gpt-live-astra` | `gpt-live-1.2` + `gpt-6.3-astra` reasoner | `36` |
 | `mock-do-nothing` / `mock-turn1-transfer` | In-memory deterministic mocks for CI and loophole checks | `16` |
 
-## Speed Tiers and Reproducibility
+## Official Sierra Benchmark Suites and Parallel Speed
 
-- `--tier fast`: 20 complexity-stratified tasks per domain (~2-3 min wall clock at `C=20`).
-- `--tier standard`: 50 tasks matching upstream's v2 voice subset size (~4-5 min at `C=20`).
-- `--tier full`: every task in the chosen split (`--split voice-clean`, `all-patched`, or `upstream-compat`).
+- `--suite voice-v2` (default): **150 tasks** (`retail_50` + `airline_50` + `telecom_50`), matching Sierra's `data/tau2/benchmarks/voice.json` for apples-to-apples comparison with published voice leaderboards (~11-18 min at `C=24-36`).
+- `--suite voice-v1`: **278 tasks** (`retail_114` + `airline_50` + `telecom_114`), matching `data/tau2/benchmarks/voice-v1.json`.
+- `--suite banking`: **57 voice-suitable tasks** from `banking_knowledge_97` (add `--include-quarantined` for all 97, matching `data/tau2/benchmarks/banking.json`).
+- `--suite entity`: **200 tasks** (`intake_200`), matching `data/tau2/benchmarks/entity.json`.
+- Add `--limit N` for a complexity-stratified pilot slice per domain.
 - Tasks are scheduled Longest-Processing-Time-First (LPT), Turn-1 caller TTS is pre-synthesized before opening billed agent WebSockets and cached by content SHA-256, callers only hear blind ASR of the agent's audio, and all completed calls stream to `calls.jsonl` with full resume support plus dual-channel stereo WAVs (`L=caller, R=agent`).
 
 ## Provenance Note

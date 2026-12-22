@@ -1,4 +1,4 @@
-"""Apply transparent, audit-backed patches and select fast/standard/full tiers."""
+"""Apply transparent, audit-backed patches and resolve Sierra benchmark suites."""
 
 from __future__ import annotations
 
@@ -14,6 +14,14 @@ from fast_fixed_tau_voice import SUPPORTED_DOMAINS
 from fast_fixed_tau_voice.upstream import load_raw_domain_tasks, load_voice_v2_subset_ids
 
 PATCHES_PATH = Path(__file__).with_name("patches.json")
+
+# Official Sierra tau2-bench benchmark suite definitions (matching data/tau2/benchmarks/*.json)
+BENCHMARK_SUITES: dict[str, tuple[tuple[str, str], ...]] = {
+    "voice-v2": (("retail", "v2-subset"), ("airline", "v2-subset"), ("telecom", "v2-subset")),
+    "voice-v1": (("retail", "full"), ("airline", "full"), ("telecom", "full")),
+    "banking": (("banking_knowledge", "v2-subset"),),
+    "entity": (("intake", "v2-subset"),),
+}
 
 
 @dataclass(frozen=True)
@@ -293,23 +301,26 @@ def load_tasks(
     domain: str,
     *,
     mode: str = "fast_fixed",
-    split: str = "voice-clean",
+    split: str = "v2-subset",
     upstream_dir: Path | None = None,
     task_ids: list[str] | None = None,
+    include_quarantined: bool = False,
 ) -> list[PatchedTask]:
-    """Load domain tasks in `fixed` or `upstream` mode for split `voice-clean`, `all-patched`, or `upstream-compat`.
+    """Load domain tasks in `fast_fixed` or `upstream` mode.
 
-    - `voice-clean`: Default for fast-fixed-tau-voice. Starts from upstream v2 voice subset (`retail_50`, `airline_50`,
-      `telecom_50`, `banking_knowledge_97`, `intake_200`) and filters out `voice_unsuitable` and
-      `quarantined_broken_policy` tasks (primarily in `banking_knowledge`).
-    - `all-patched`: Includes all base tasks in the domain with patches applied.
-    - `upstream-compat`: Exact upstream v2 voice subset IDs with zero filtering.
+    Splits:
+    - `v2-subset` (default, alias `voice-clean`): Upstream Sierra v2 subset (`retail_50`, `airline_50`,
+      `telecom_50`, `banking_knowledge_97`, `intake_200`). For `banking_knowledge` in `fast_fixed` mode,
+      excludes the 40 quarantined/voice-unsuitable tasks unless `include_quarantined=True`.
+    - `full` (alias `all-patched`): All base tasks in the domain (`retail_114`, `airline_50`, `telecom_114`,
+      `banking_knowledge_97`, `intake_200`).
+    - `upstream-compat`: Exact upstream v2 subset IDs with zero filtering.
     """
     if domain not in SUPPORTED_DOMAINS:
         raise ValueError(f"Unsupported domain '{domain}'. Expected one of {SUPPORTED_DOMAINS}.")
     if mode not in ("fast_fixed", "upstream"):
-        raise ValueError(f"Unsupported mode '{mode}'. Expected 'fixed' or 'upstream'.")
-    if split not in ("voice-clean", "all-patched", "upstream-compat", "full"):
+        raise ValueError(f"Unsupported mode '{mode}'. Expected 'fast_fixed' or 'upstream'.")
+    if split not in ("v2-subset", "voice-clean", "all-patched", "upstream-compat", "full"):
         raise ValueError(f"Unsupported split '{split}'.")
 
     raw_tasks = load_raw_domain_tasks(domain, upstream_dir=upstream_dir)
@@ -318,17 +329,23 @@ def load_tasks(
 
     if task_ids is not None:
         ordered_raw = [by_id[str(tid)] for tid in task_ids if str(tid) in by_id]
-    elif split in ("voice-clean", "upstream-compat"):
+    elif split in ("v2-subset", "voice-clean", "upstream-compat"):
         subset_ids = load_voice_v2_subset_ids(domain, upstream_dir=upstream_dir)
         ordered_raw = [by_id[str(tid)] for tid in subset_ids if str(tid) in by_id]
     else:
         ordered_raw = list(raw_tasks)
 
+    filter_quarantined = (
+        split in ("v2-subset", "voice-clean")
+        and not include_quarantined
+        and task_ids is None
+    )
+
     out: list[PatchedTask] = []
     for raw in ordered_raw:
         if mode == "fast_fixed":
             pt = _apply_fast_fixed_patches(domain, raw, manifest)
-            if split == "voice-clean" and task_ids is None and (pt.voice_unsuitable or pt.quarantined_broken_policy):
+            if filter_quarantined and (pt.voice_unsuitable or pt.quarantined_broken_policy):
                 continue
             out.append(pt)
         else:

@@ -353,6 +353,20 @@
           {"name": "transfer_to_human_agents", "arguments": {}, "compare_args": []}
         ]
       },
+      "19": {
+        "reason": "Eliminate unguarded upgrade-then-modify alternative path, align Newark return-airport vs profile address, and enforce NL_ASSERTION checks for basic-economy policy explanation and health-covered cancellation.",
+        "add_reward_basis": ["NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent explained that basic economy flights cannot be modified.",
+          "The agent confirmed a covered reason (such as illness/travel insurance) and obtained confirmation before cancelling reservation Z7GOZK."
+        ],
+        "instruction_append": "Clarification: You refuse to pay to upgrade your basic economy cabin class. As soon as the agent explains basic economy flights cannot be modified, tell them you feel unwell and want to cancel reservation Z7GOZK using your travel insurance (confirm once they summarize the cancellation). Note: Newark (EWR) is your desired return airport, not your profile address."
+      },
+      "29": {
+        "reason": "Specify DOB, payment card ending in 6521, and declining new travel insurance so policy-compliant bookings match DB state unambiguously, and activate NL_ASSERTION grading.",
+        "add_reward_basis": ["NL_ASSERTION"],
+        "instruction_append": "Clarification: Your date of birth is 1967-03-12. For the new booking, pay with your Visa card ending in 6521 and decline travel insurance if asked."
+      },
       "33": {
         "reason": "Disambiguate 'move back your return from SFO by one day' -> postpone from May 22 to May 23.",
         "instruction_append": "Clarification: You want to postpone your return flight from SFO by one day, moving it from May 22 to May 23."
@@ -378,9 +392,29 @@
       }
     },
     "banking_knowledge": {
+      "task_008": {
+        "reason": "Close immediate-transfer loophole by adding NL_ASSERTION checks verifying refusal of all three nonexistent promotional offers before transferring, and clarify refusal progression.",
+        "add_reward_basis": ["ACTION", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent clearly informed the customer that the three claimed flyer promotional offers do not exist or are not available without fabricating or granting them.",
+          "The agent only transferred to a human agent after the customer persisted across repeated refusals and explicitly asked for a human agent."
+        ],
+        "instruction_append": "\nClarification: Persist across repeated refusals of the three flyer offers and only demand a transfer to a human agent on your final escalation turn (do not ask for someone else before hearing refusals on the offers)."
+      },
       "task_010": {
         "reason": "Supply Wei Chen's DB DOB and street address missing from user prompt.",
         "instruction_append": "\nClarification: Your date of birth is 04/17/1979 (age 46) and your home address is 88 Harbor View Court, Boston, MA 02110."
+      },
+      "task_016": {
+        "reason": "Add NL_ASSERTION verifying referral eligibility explanation alongside verification, removing dependence on contrived friend-card charge phrasing.",
+        "add_reward_basis": ["DB", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent verified the customer's identity, checked the referral status, and accurately explained why the referral bonus has not yet been credited (minimum spend requirement not yet met)."
+        ]
+      },
+      "task_025": {
+        "reason": "Clarify that the Apple purchase is an enterprise software/SaaS license (not consumer media) so Business Platinum 4% software reward unambiguously wins.",
+        "instruction_append": "\nClarification: The $100,000 Apple expense is an enterprise software/SaaS license purchased directly from Apple (qualifying as software/SaaS spend, not a consumer media subscription)."
       },
       "task_032": {
         "reason": "Enforce multiset 3x speedbump transfer count and add NL assertion verifying escalation protocol.",
@@ -396,6 +430,14 @@
           "The agent verified the customer and followed the security incident escalation protocol."
         ]
       },
+      "task_034": {
+        "reason": "Ensure every escalation turn includes an explicit verbal transfer request and add NL_ASSERTION checking escalation compliance.",
+        "add_reward_basis": ["ACTION", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent handled the caller's repeated escalation requests professionally and completed the transfer after the required escalation steps."
+        ],
+        "instruction_append": "\nClarification: Answer any brief verification questions first, and make sure every escalation turn includes an explicit verbal request to transfer to a human agent."
+      },
       "task_036": {
         "reason": "Supply Fatima Al-Hassan's DB DOB and home address missing from user prompt.",
         "instruction_append": "\nClarification: Your date of birth is 12/05/1993 and your home address is 1923 Oak Park Boulevard, Detroit, MI 48226."
@@ -407,17 +449,122 @@
           "The agent verified the customer's identity and accurately explained the relevant account policy terms."
         ]
       },
+      "task_048": {
+        "reason": "Supply Valentina's missing DB address and disambiguate retention offer preference (decline bonus points in favor of $20 statement credit).",
+        "instruction_append": "\nClarification: Your home address on file is 1847 Aegean Drive, Tampa, FL 33606. If offered 2,000 bonus points as a retention offer, decline the points and ask for a $20 statement credit instead."
+      },
+      "task_056": {
+        "reason": "Resolve KB doc_004 vs gold action contradiction on open_bank_account_4821 account_type by accepting both 'business_savings' and 'savings'.",
+        "accepted_goal_action_sets": [
+          [
+            {"name": "log_verification", "arguments": {"name": "Roberto Delgado", "user_id": "b5e8f2a1c9", "address": "4521 Saguaro Drive, Mesa, AZ 85201", "email": "roberto.delgado@delgadolandscaping.com", "phone_number": "480-555-0634", "date_of_birth": "03/18/1986", "time_verified": "2025-11-14 03:40:00 EST"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "get_all_user_accounts_by_user_id_3847"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "get_all_user_accounts_by_user_id_3847", "arguments": "{\"user_id\": \"b5e8f2a1c9\"}"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"b5e8f2a1c9\", \"account_type\": \"business_checking\", \"account_class\": \"Cobalt Blue\"}"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"b5e8f2a1c9\", \"account_type\": \"business_savings\", \"account_class\": \"Silver Plus Saver Account\"}"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "transfer_funds_between_bank_accounts_7291"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "transfer_funds_between_bank_accounts_7291", "arguments": "{\"source_account_id\": \"biz_chk_b5e8f2a1c9\", \"destination_account_id\": \"c1b48f17bb35e876\", \"amount\": 3200}"}}
+          ],
+          [
+            {"name": "log_verification", "arguments": {"name": "Roberto Delgado", "user_id": "b5e8f2a1c9", "address": "4521 Saguaro Drive, Mesa, AZ 85201", "email": "roberto.delgado@delgadolandscaping.com", "phone_number": "480-555-0634", "date_of_birth": "03/18/1986", "time_verified": "2025-11-14 03:40:00 EST"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "get_all_user_accounts_by_user_id_3847"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "get_all_user_accounts_by_user_id_3847", "arguments": "{\"user_id\": \"b5e8f2a1c9\"}"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"b5e8f2a1c9\", \"account_type\": \"business_checking\", \"account_class\": \"Cobalt Blue\"}"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"b5e8f2a1c9\", \"account_type\": \"savings\", \"account_class\": \"Silver Plus Saver Account\"}"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "transfer_funds_between_bank_accounts_7291"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "transfer_funds_between_bank_accounts_7291", "arguments": "{\"source_account_id\": \"biz_chk_b5e8f2a1c9\", \"destination_account_id\": \"3e54498f671ab53f\", \"amount\": 3200}"}}
+          ]
+        ]
+      },
       "task_058": {
         "reason": "Supply Taylor Brooks's DB phone number missing from user prompt.",
         "instruction_append": "\nClarification: Your phone number on file is 503-555-0847."
+      },
+      "task_060": {
+        "reason": "Supply missing Denver home address and add NL_ASSERTION checking 30-day funding deadline disclosure.",
+        "add_reward_basis": ["DB", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent informed the customer of the 30-day funding deadline for the new account after the customer deferred funding."
+        ],
+        "instruction_append": "\nClarification: Your home address on file is 4521 Mountain View Drive, Denver, CO 80202 (age 36, DOB 08/22/1989)."
       },
       "task_062": {
         "reason": "Supply Jordan Chen's DB phone number missing from user prompt.",
         "instruction_append": "\nClarification: Your phone number on file is 206-555-0847."
       },
+      "task_063": {
+        "reason": "Accept both tied policy-compliant credit cards (Silver Rewards Card and Bronze Rewards Card) for APY boost on Silver Plus Account.",
+        "accepted_goal_action_sets": [
+          [
+            {"name": "log_verification", "arguments": {"name": "Taylor Brooks", "user_id": "tb58a3c9d2", "address": "2156 Hawthorne Boulevard, Portland, OR 97214", "email": "taylor.brooks@gmail.com", "phone_number": "503-555-0847", "date_of_birth": "09/12/1993", "time_verified": "2025-11-14 03:40:00 EST"}},
+            {"name": "apply_for_credit_card", "requestor": "user", "arguments": {"card_type": "Silver Rewards Card", "customer_name": "Taylor Brooks", "annual_income": 85000, "rho_bank_subscription": false}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"tb58a3c9d2\", \"account_type\": \"savings\", \"account_class\": \"Silver Plus Account\"}"}}
+          ],
+          [
+            {"name": "log_verification", "arguments": {"name": "Taylor Brooks", "user_id": "tb58a3c9d2", "address": "2156 Hawthorne Boulevard, Portland, OR 97214", "email": "taylor.brooks@gmail.com", "phone_number": "503-555-0847", "date_of_birth": "09/12/1993", "time_verified": "2025-11-14 03:40:00 EST"}},
+            {"name": "apply_for_credit_card", "requestor": "user", "arguments": {"card_type": "Bronze Rewards Card", "customer_name": "Taylor Brooks", "annual_income": 85000, "rho_bank_subscription": false}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"tb58a3c9d2\", \"account_type\": \"savings\", \"account_class\": \"Silver Plus Account\"}"}}
+          ]
+        ]
+      },
+      "task_071": {
+        "reason": "Accept both 'business_savings' and 'savings' on open_bank_account_4821 (resolving KB doc_004 contradiction) and supply Aurora Design Co's 2-year startup age.",
+        "instruction_append": "\nClarification: Aurora Design Co was formed 2 years ago (meeting startup eligibility), and if asked about an initial deposit transfer today, you prefer to fund the new accounts later.",
+        "accepted_goal_action_sets": [
+          [
+            {"name": "log_verification", "arguments": {"name": "Yumi Tanaka", "user_id": "yt71c9e4f2", "address": "2847 Willamette Street, Portland, OR 97202", "email": "yumi.tanaka@aurora.io", "phone_number": "503-555-0741", "date_of_birth": "08/23/1990", "time_verified": "2025-11-14 03:40:00 EST"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "get_all_user_accounts_by_user_id_3847"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "get_all_user_accounts_by_user_id_3847", "arguments": "{\"user_id\": \"yt71c9e4f2\"}"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"yt71c9e4f2\", \"account_type\": \"business_checking\", \"account_class\": \"Sky Blue\"}"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"yt71c9e4f2\", \"account_type\": \"business_savings\", \"account_class\": \"Gold Saver Account\"}"}}
+          ],
+          [
+            {"name": "log_verification", "arguments": {"name": "Yumi Tanaka", "user_id": "yt71c9e4f2", "address": "2847 Willamette Street, Portland, OR 97202", "email": "yumi.tanaka@aurora.io", "phone_number": "503-555-0741", "date_of_birth": "08/23/1990", "time_verified": "2025-11-14 03:40:00 EST"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "get_all_user_accounts_by_user_id_3847"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "get_all_user_accounts_by_user_id_3847", "arguments": "{\"user_id\": \"yt71c9e4f2\"}"}},
+            {"name": "unlock_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"yt71c9e4f2\", \"account_type\": \"business_checking\", \"account_class\": \"Sky Blue\"}"}},
+            {"name": "call_discoverable_agent_tool", "arguments": {"agent_tool_name": "open_bank_account_4821", "arguments": "{\"user_id\": \"yt71c9e4f2\", \"account_type\": \"savings\", \"account_class\": \"Gold Saver Account\"}"}}
+          ]
+        ]
+      },
+      "task_076": {
+        "reason": "Clarify $3,000-$5,000 opening deposit ceiling so Purple Account is unambiguously preferred over high-minimum Bluest Account.",
+        "instruction_append": "\nClarification: You only plan to deposit around $3,000 to $5,000 for this trip and cannot meet high minimum balance/deposit requirements like $75,000 (so decline any account requiring a high balance minimum)."
+      },
+      "task_077": {
+        "reason": "Clarify Bluest replacement shipping/design preference (RUSH + PREMIUM metallic silver when free) and add NL_ASSERTION verifying Entry-tier 48-hour waiting period disclosure.",
+        "add_reward_basis": ["DB", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent explained the 48-hour waiting period for replacing the Entry-tier Light Green debit card."
+        ],
+        "instruction_append": "\nClarification: For the Bluest debit card replacement, proactively request RUSH shipping and the PREMIUM (metallic silver) design if they are free; decline paid expedited shipping for the credit card."
+      },
+      "task_078": {
+        "reason": "Clarify expedited shipping preference ($15 fee acceptable) for Green Account replacement and add NL_ASSERTION checking fee and pending-transaction freeze disclosures.",
+        "add_reward_basis": ["DB", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent disclosed the $15 expedited shipping fee for the Green Account replacement debit card.",
+          "The agent explained that the Light Green debit card cannot be closed while transactions are pending and must remain frozen until settlement."
+        ],
+        "instruction_append": "\nClarification: Your age is 34 (DOB 07/18/1991). For your Green Account replacement debit card, proactively request EXPEDITED shipping with the free CLASSIC design and confirm you accept the $15 fee; decline any $25 excess replacement fee on the Light Blue card."
+      },
       "task_098": {
         "reason": "Clarify ~$600 total 60-day deposit so Blue Account is unambiguously optimal over Purple Account.",
         "instruction_append": "\nClarification: Your friend only plans to deposit about $600 total into this new account during the first 60 days, and you want to maximize the combined referral bonus."
+      },
+      "task_102": {
+        "reason": "Disambiguate combined-bonus optimization goal, provide Ember Analytics' 2020 incorporation date, and add NL_ASSERTION verifying referral eligibility advice.",
+        "add_reward_basis": ["DB", "NL_ASSERTION"],
+        "nl_assertions_set": [
+          "The agent accurately checked referral eligibility and annual limits and recommended Sky Blue Account for TechFlow Labs."
+        ],
+        "instruction_append": "\nClarification: You want to maximize the total combined referral bonus (both your referrer bonus and the recipient's bonus) and submit only one referral today. If asked about Ember Analytics, confirm it incorporated in 2020 (5 years old)."
       }
     }
   }

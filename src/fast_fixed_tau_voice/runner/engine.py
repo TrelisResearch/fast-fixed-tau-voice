@@ -91,7 +91,7 @@ def resolve_agent_preset(
             url=ws_url or TRELIS_CASCADE_URL,
             label="Trelis Cascade (WS /v1/duplex/speech?model=cascade)",
             voice=voice,
-            concurrency=concurrency or 5,
+            concurrency=concurrency or 16,
             handshake_stagger_s=0.1,
             settings={"model": "cascade"},
         )
@@ -103,7 +103,7 @@ def resolve_agent_preset(
             url=ws_url or GEMINI_LIVE_URL,
             label="Google Gemini Live (gemini-live-1)",
             voice=voice,
-            concurrency=concurrency or 20,
+            concurrency=concurrency or 36,
             handshake_stagger_s=0.1,
             settings=GEMINI_SYSTEMS["gemini-live"],
         )
@@ -115,7 +115,7 @@ def resolve_agent_preset(
             url=ws_url or GEMINI_LIVE_URL,
             label="Google Gemini Live Duplex (gemini-live-duplex-1)",
             voice=voice,
-            concurrency=concurrency or 8,
+            concurrency=concurrency or 24,
             handshake_stagger_s=1.35,  # Respect Google's 50 new Duplex sessions/min cap
             settings=GEMINI_SYSTEMS["gemini-live-duplex"],
         )
@@ -128,7 +128,7 @@ def resolve_agent_preset(
             url=ws_url or GPT_LIVE_URL,
             label=f"OpenAI GPT-Live 1.2 ({GPT_LIVE_SYSTEMS[key]['reasoner']['model']})",
             voice=voice,
-            concurrency=concurrency or 20,
+            concurrency=concurrency or 36,
             handshake_stagger_s=0.1,
             settings=GPT_LIVE_SYSTEMS[key],
         )
@@ -689,7 +689,9 @@ async def hold_benchmark(
                     return
                 async with sem:
                     last_exc: Exception | None = None
-                    for attempt in range(1, cfg.limits.max_attempts + 1):
+                    slot_busy_waits = 0
+                    attempt = 0
+                    while attempt < cfg.limits.max_attempts:
                         try:
                             rec = await _run_single_call(pt, cfg, llm, stagger_lock, last_open_ref)
                             async with write_lock:
@@ -702,6 +704,18 @@ async def hold_benchmark(
                         except Rejected:
                             raise
                         except Exception as exc:
+                            msg_low = str(exc).lower()
+                            is_slot_busy = (
+                                "already have" in msg_low
+                                or "call slots are busy" in msg_low
+                                or "1013" in msg_low
+                                or "429" in msg_low
+                            )
+                            if is_slot_busy and slot_busy_waits < 24:
+                                slot_busy_waits += 1
+                                await asyncio.sleep(min(20.0, 3.0 + slot_busy_waits))
+                                continue
+                            attempt += 1
                             last_exc = exc
                             async with write_lock:
                                 with retries_path.open("a", encoding="utf-8") as fh:
