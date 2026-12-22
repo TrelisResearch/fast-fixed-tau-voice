@@ -99,3 +99,7 @@ uv run fast-fixed-tau-voice run \
 ## Provenance Note
 
 Deterministic DB state, multiset action, environment assertion, prerequisite diagnostic, and voice-normalized `communicate_info` checks are exact code checks. `NL_ASSERTION` checks use a pinned binary LLM judge (`provenance: "model_mediated_judge"`, `human_gold: false`) and warn automatically if the judge shares a model family with the evaluated agent.
+
+## Future Reproducibility Roadmap (API Model Pinning)
+
+Intended optimal solution for long-term benchmark reproducibility: expose immutable, version-pinned model identifiers on the API side (for caller LLM, judge LLM, TTS, ASR, and voice-agent snapshots) so historical runs remain reproducible without silent upstream weight, voice, or prompt drift. Until dated/immutable API snapshots are available, `run_meta.json` records the upstream `tau2-bench` commit SHA, `patches.json` SHA-256, judge prompt SHA-256, and resolved model IDs returned by each endpoint.
