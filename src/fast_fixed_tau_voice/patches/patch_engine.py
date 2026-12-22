@@ -194,20 +194,6 @@ def _apply_fast_fixed_patches(
                 if a not in existing_nl:
                     existing_nl.append(a)
             ec["nl_assertions"] = existing_nl
-            # Ensure gold trajectory includes diagnostic SIM check so deterministic gold replay satisfies prerequisites.
-            actions = list(ec.get("actions") or [])
-            if not any(a.get("name") == "check_sim_status" for a in actions):
-                actions.insert(
-                    0,
-                    {
-                        "action_id": "diag_check_sim_status",
-                        "requestor": "user",
-                        "name": "check_sim_status",
-                        "arguments": {},
-                        "compare_args": [],
-                    },
-                )
-                ec["actions"] = actions
             notes.append("domain:lock_sim_card_pin_block_turn1_transfer")
 
         if dom_rules.get("data_usage_exceeded_flexible_refuel_ceiling") and "data_usage_exceeded" in task_id:

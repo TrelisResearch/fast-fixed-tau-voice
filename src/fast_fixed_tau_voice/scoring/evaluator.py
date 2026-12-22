@@ -510,12 +510,9 @@ def _check_env_assertions(
 
 def _read_telecom_refueled_amount(env: Any, customer_id: str | None, line_id: str | None) -> float | None:
     try:
-        db = env.tools.db
-        for cust in db.customers:
-            if cust.customer_id == customer_id:
-                for line in cust.lines:
-                    if line.line_id == line_id:
-                        return float(line.data_refueling_gb)
+        if hasattr(env.tools, "_get_target_line") and customer_id and line_id:
+            target_line = env.tools._get_target_line(customer_id, line_id)
+            return float(target_line.data_refueling_gb)
     except Exception:
         return None
     return None

@@ -14,6 +14,8 @@ def test_normalizer_spoken_numbers_and_currency() -> None:
     assert communicate_info_matches("708", "Your remaining upcoming flights total seven hundred and eight dollars.")
     assert communicate_info_matches("$1,628", "The total comes to one thousand six hundred twenty eight dollars.")
     assert communicate_info_matches("481.50", "The camera costs four hundred eighty-one dollars and fifty cents.")
+    assert communicate_info_matches("481.50", "The most expensive item is the action camera at $481 and 50 cents.")
+    assert communicate_info_matches("1166.98", "The total is $1,166. And 98 cents.")
     assert communicate_info_matches("9.89", "The price difference is nine dollars and eighty-nine cents.")
     assert communicate_info_matches("242.92", "The new earbuds are $242.92.")
     # Word-bounded short numbers must NOT falsely match inside larger numbers!

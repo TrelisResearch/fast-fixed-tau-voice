@@ -122,8 +122,9 @@ def _normalize_currency_phrases(text: str) -> str:
         c = int(m.group(2))
         return f"{d}.{c:02d}"
 
+    # Pattern: "<dollars> (dollars)? (and)? <cents> cents" (also catches ASR "$481 and 50 cents" -> "481 and 50 cents")
     text = re.sub(
-        r"\b(\d+)\s+dollars?(?:\s+and)?\s+(\d{1,2})\s+cents?\b",
+        r"\b(\d+)\s+(?:dollars?\s*(?:and\s+)?|and\s+)(\d{1,2})\s+cents?\b",
         _repl_dollars_cents,
         text,
     )
