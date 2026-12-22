@@ -57,7 +57,7 @@ You can swap the caller simulator and NL-assertion judge independently via `--ca
 
 ## Running 100% Locally with Apache-2.0 Trelis Speech Weights
 
-To run without any hosted speech API, host Trelis's Apache-2.0 English TTS and ASR models (`Trelis/streaming-text-to-speech-1-en` and `Trelis/streaming-transcription-1`) on your own GPU (or point at any OpenAI-compatible `/v1/audio/speech` + `/v1/audio/transcriptions` server):
+To run without any hosted speech API, host Trelis's Apache-2.0 streaming TTS and ASR models (`Trelis/streaming-text-to-speech-1` and `Trelis/streaming-transcription-1`) on your own GPU (or point at any OpenAI-compatible `/v1/audio/speech` + `/v1/audio/transcriptions` server):
 
 ```bash
 uv sync --extra local

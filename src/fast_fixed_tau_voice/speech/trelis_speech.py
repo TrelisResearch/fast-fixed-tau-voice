@@ -1,7 +1,7 @@
 """Trelis API speech backend (TTS + ASR) with content-hashed disk cache and zero ElevenLabs dependency.
 
 Defaults to Trelis's always-on English speech services:
-- TTS: `POST /v1/audio/speech` (`streaming-text-to-speech-1-en`, 24 kHz native -> resampled to 16 kHz PCM)
+- TTS: `POST /v1/audio/speech` (`streaming-text-to-speech-1`, 24 kHz native -> resampled to 16 kHz PCM)
 - ASR: `POST /v1/audio/transcriptions` (`streaming-transcription-1` or `single-speaker-transcription-1`, sync)
 
 Also includes a `MockSpeechBackend` for zero-cost offline CI runs with `MockAgentSocket`.
@@ -45,7 +45,7 @@ class TrelisSpeechBackend:
         *,
         api_key: str | None = None,
         base_url: str | None = None,
-        tts_model: str = "streaming-text-to-speech-1-en",
+        tts_model: str = "streaming-text-to-speech-1",
         asr_model: str = "streaming-transcription-1",
         voice: str | None = None,
         channel: str = "clean-16k",

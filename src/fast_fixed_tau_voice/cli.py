@@ -37,7 +37,7 @@ def _make_speech_backend(args: argparse.Namespace) -> SpeechBackend:
     channel = getattr(args, "channel", "clean-16k")
     if backend == "trelis":
         return TrelisSpeechBackend(
-            tts_model=getattr(args, "tts_model", "streaming-text-to-speech-1-en"),
+            tts_model=getattr(args, "tts_model", "streaming-text-to-speech-1"),
             asr_model=getattr(args, "asr_model", "streaming-transcription-1"),
             voice=getattr(args, "caller_voice", None),
             channel=channel,
@@ -278,7 +278,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--caller-model", default="trelis:fast-chat", help="Caller LLM spec (trelis:fast-chat, openrouter:..., openai:..., gemini:..., local:...).")
         sp.add_argument("--speech-backend", default="trelis", choices=["trelis", "local", "mock"])
         sp.add_argument("--local-speech-url", default=None, help="OpenAI-compatible local speech server URL.")
-        sp.add_argument("--tts-model", default="streaming-text-to-speech-1-en")
+        sp.add_argument("--tts-model", default="streaming-text-to-speech-1")
         sp.add_argument("--asr-model", default="streaming-transcription-1")
         sp.add_argument("--caller-voice", default=None)
         sp.add_argument("--agent-voice", default=None)
@@ -310,7 +310,7 @@ def build_parser() -> argparse.ArgumentParser:
     pl = sub.add_parser("local-server", help="Start local Apache-2.0 GPU FastAPI server for Trelis TTS & ASR.")
     pl.add_argument("--host", default="127.0.0.1")
     pl.add_argument("--port", type=int, default=8100)
-    pl.add_argument("--tts-model", default="Trelis/streaming-text-to-speech-1-en")
+    pl.add_argument("--tts-model", default="Trelis/streaming-text-to-speech-1")
     pl.add_argument("--asr-model", default="Trelis/streaming-transcription-1")
 
     return p

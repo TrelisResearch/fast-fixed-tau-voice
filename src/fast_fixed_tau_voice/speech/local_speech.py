@@ -1,7 +1,7 @@
 """Local Apache-2.0 GPU speech client and optional FastAPI server launcher.
 
 Supports running `fast-fixed-tau-voice` 100% locally with zero hosted speech API dependencies using
-Trelis Apache-2.0 weights (`Trelis/streaming-text-to-speech-1-en` and `Trelis/streaming-transcription-1`)
+Trelis Apache-2.0 weights (`Trelis/streaming-text-to-speech-1` and `Trelis/streaming-transcription-1`)
 or any OpenAI-compatible `/v1/audio/speech` + `/v1/audio/transcriptions` server (e.g. Kokoro, Speaches, vLLM).
 """
 
@@ -36,7 +36,7 @@ class LocalSpeechBackend:
         base_url: str | None = None,
         tts_url: str | None = None,
         asr_url: str | None = None,
-        tts_model: str = "Trelis/streaming-text-to-speech-1-en",
+        tts_model: str = "Trelis/streaming-text-to-speech-1",
         asr_model: str = "Trelis/streaming-transcription-1",
         voice: str = "default",
         api_key: str | None = None,
