@@ -21,6 +21,7 @@ import numpy as np
 from fast_fixed_tau_voice.speech.audio_utils import (
     INPUT_RATE,
     apply_telephony_8k_filter,
+    format_for_tts,
     pcm16_to_wav_bytes,
     resample_pcm16,
     wav_bytes_to_pcm16,
@@ -85,7 +86,7 @@ class TrelisSpeechBackend:
         return self.cache_dir / f"{key}.wav"
 
     async def synthesize_16k(self, text: str, *, voice: str | None = None) -> np.ndarray:
-        cleaned = text.strip()
+        cleaned = format_for_tts(text.strip())
         if not cleaned:
             return np.zeros(0, dtype=np.int16)
         v = voice or self.voice

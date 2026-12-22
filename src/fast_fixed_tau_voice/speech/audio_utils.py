@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 import wave
 from pathlib import Path
 
@@ -16,6 +17,45 @@ OUTPUT_RATE = 24_000
 def pcm_sha256(pcm: bytes | np.ndarray) -> str:
     raw = pcm.astype(np.int16, copy=False).tobytes() if isinstance(pcm, np.ndarray) else pcm
     return hashlib.sha256(raw).hexdigest()
+
+
+def format_for_tts(text: str) -> str:
+    """Format dense alphanumeric codes and underscore IDs for clear spoken TTS pronunciation.
+
+    Leaves emails, currency ($1,166.98), dates (04/17/1979), phone numbers, and normal prose untouched
+    (which Trelis streaming-text-to-speech-1-en already pronounces verbatim), while spacing out
+    dense order/reservation codes (e.g. '#W2378156' -> 'W, 2 3 7 8 1 5 6', 'EUJUY6' -> 'E, U, J, U, Y, 6')
+    and underscore IDs (e.g. 'lucas_brown_4047' -> 'lucas, underscore, brown, underscore, 4 0 4 7').
+    """
+    if not text:
+        return ""
+
+    # 1. Underscore user IDs like `lucas_brown_4047` -> `lucas, underscore, brown, underscore, 4 0 4 7`
+    def _repl_uid(m: re.Match[str]) -> str:
+        parts = m.group(0).split("_")
+        spoken_parts = [" ".join(p) if p.isdigit() and len(p) >= 3 else p for p in parts]
+        return ", underscore, ".join(spoken_parts)
+
+    out = re.sub(r"(?<![@\w])[a-zA-Z]+(?:_[a-zA-Z0-9]+)+(?![@\w])", _repl_uid, text)
+
+    # 2. Order IDs like `#W2378156` or `W2378156` -> `W, 2 3 7 8 1 5 6`
+    def _repl_order(m: re.Match[str]) -> str:
+        prefix = m.group(1)
+        digits = " ".join(m.group(2))
+        return f"{prefix}, {digits}"
+
+    out = re.sub(r"#?([A-Z])(\d{5,})\b", _repl_order, out)
+
+    # 3. Dense 5-10 char uppercase alphanumeric reservation/reference codes containing BOTH letters and digits
+    #    (e.g. `EUJUY6`, `XEHM4B`, `4OG6T3`, `MSJ4OA`, `KC18K6`) -> `E, U, J, U, Y, 6`
+    def _repl_code(m: re.Match[str]) -> str:
+        tok = m.group(0)
+        if any(c.isdigit() for c in tok) and any(c.isupper() for c in tok):
+            return ", ".join(tok)
+        return tok
+
+    out = re.sub(r"(?<![@\w/-])\b[A-Z0-9]{5,10}\b(?![@\w/-]|\.\w)", _repl_code, out)
+    return out
 
 
 def level_dbfs(pcm: bytes | np.ndarray) -> float:

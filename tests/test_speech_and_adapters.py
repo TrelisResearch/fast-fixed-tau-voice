@@ -13,12 +13,23 @@ from fast_fixed_tau_voice.speech.audio_utils import (
     INPUT_RATE,
     OUTPUT_RATE,
     apply_telephony_8k_filter,
+    format_for_tts,
     level_dbfs,
     pcm16_to_wav_bytes,
     resample_pcm16,
     save_dual_channel_wav,
     wav_bytes_to_pcm16,
 )
+
+
+def test_format_for_tts_codes_and_ids() -> None:
+    assert format_for_tts("Order #W2378156") == "Order W, 2 3 7 8 1 5 6"
+    assert format_for_tts("Check EUJUY6 and 4OG6T3.") == "Check E, U, J, U, Y, 6 and 4, O, G, 6, T, 3."
+    assert format_for_tts("My ID is lucas_brown_4047.") == "My ID is lucas, underscore, brown, underscore, 4 0 4 7."
+    # Emails, currency, and dates must stay intact
+    assert format_for_tts("Email mia.garcia2723@example.com on 04/17/1979 for $1,166.98.") == (
+        "Email mia.garcia2723@example.com on 04/17/1979 for $1,166.98."
+    )
 
 
 def test_wav_roundtrip_and_resampling(tmp_path) -> None:
