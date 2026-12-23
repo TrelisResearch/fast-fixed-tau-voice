@@ -35,6 +35,7 @@ _SPARSE_PATHS = [
     "data/tau2/task_subsets",
     "data/tau2/multilingual/en",
     "data/tau2/benchmarks",
+    "data/voice/background_noise_audio_pcm_mono_verified",
 ]
 
 
@@ -63,6 +64,12 @@ def fetch_upstream_tau2(*, target_dir: Path | None = None, commit: str = UPSTREA
     """Perform a minimal sparse checkout of pinned `sierra-research/tau2-bench` (~25 MB)."""
     dest = target_dir or (DEFAULT_CACHE_ROOT / f"tau2-bench-{commit[:8]}")
     if (dest / "data" / "tau2" / "domains").is_dir() and (dest / "src" / "tau2").is_dir():
+        noise_dir = dest / "data" / "voice" / "background_noise_audio_pcm_mono_verified"
+        if not noise_dir.is_dir() and (dest / ".git").exists():
+            subprocess.run(
+                ["git", "-C", str(dest), "sparse-checkout", "add", "data/voice/background_noise_audio_pcm_mono_verified"],
+                check=True,
+            )
         return dest
 
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -263,3 +270,23 @@ def load_voice_v2_subset_ids(domain: str, upstream_dir: Path | None = None) -> l
     p = root / "data" / "tau2" / "task_subsets" / subset_map[domain]
     raw = json.loads(p.read_text(encoding="utf-8"))
     return list(raw["task_ids"] if isinstance(raw, dict) else raw)
+
+
+@lru_cache(maxsize=4)
+def load_upstream_noise_assets(upstream_dir: Path | None = None) -> dict[str, dict[str, Any]]:
+    """Load Sierra's 9 verified continuous & burst noise WAVs resampled to 16 kHz mono int16."""
+    from fast_fixed_tau_voice.speech.audio_utils import INPUT_RATE, read_wav_pcm16, resample_pcm16
+
+    root = upstream_dir or resolve_upstream_dir(auto_fetch=True)
+    base = root / "data" / "voice" / "background_noise_audio_pcm_mono_verified"
+    if not base.is_dir():
+        fetch_upstream_tau2(target_dir=root)
+    assets: dict[str, dict[str, Any]] = {"continuous": {}, "bursts": {}}
+    for sub in ("continuous", "bursts"):
+        sub_dir = base / sub
+        if not sub_dir.is_dir():
+            continue
+        for wav_path in sorted(sub_dir.glob("*.wav")):
+            pcm, sr = read_wav_pcm16(wav_path)
+            assets[sub][wav_path.name] = resample_pcm16(pcm, sr, INPUT_RATE)
+    return assets

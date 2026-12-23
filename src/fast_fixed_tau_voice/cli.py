@@ -30,6 +30,7 @@ from fast_fixed_tau_voice.runner.engine import (
 from fast_fixed_tau_voice.scoring.compare import compare_runs, summarize_scores
 from fast_fixed_tau_voice.scoring.evaluator import evaluate_calls_batch, replay_gold_db_hash
 from fast_fixed_tau_voice.simulator.llm_client import ChatLLMClient
+from fast_fixed_tau_voice.speech.audio_effects import PRESET_REGULAR, SUPPORTED_PRESETS
 from fast_fixed_tau_voice.speech.local_speech import LocalSpeechBackend, run_local_speech_server
 from fast_fixed_tau_voice.speech.trelis_speech import MockSpeechBackend, SpeechBackend, TrelisSpeechBackend
 from fast_fixed_tau_voice.upstream import fetch_upstream_tau2, resolve_upstream_dir
@@ -39,18 +40,19 @@ console = Console()
 
 def _make_speech_backend(args: argparse.Namespace) -> SpeechBackend:
     backend = getattr(args, "speech_backend", "trelis")
-    channel = getattr(args, "channel", "clean-16k")
+    # Speech backend always synthesizes clean 16 kHz PCM into disk cache;
+    # CallAudioChannel applies telephony/noise effects in real time per call preset.
     if backend == "trelis":
         return TrelisSpeechBackend(
             tts_model=getattr(args, "tts_model", "streaming-text-to-speech-1"),
             asr_model=getattr(args, "asr_model", "streaming-transcription-1"),
             voice=getattr(args, "caller_voice", None),
-            channel=channel,
+            channel="clean-16k",
         )
     if backend == "local":
         return LocalSpeechBackend(
             base_url=getattr(args, "local_speech_url", None),
-            channel=channel,
+            channel="clean-16k",
         )
     if backend == "mock":
         return MockSpeechBackend()
@@ -118,6 +120,7 @@ async def _run_hold_single_domain(
     domain: str,
     split: str,
     out_dir: Path,
+    trial_index: int = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     upstream_dir = resolve_upstream_dir(auto_fetch=True)
     task_ids = [t.strip() for t in args.tasks.split(",") if t.strip()] if args.tasks else None
@@ -137,13 +140,14 @@ async def _run_hold_single_domain(
         ws_url=args.agent_url,
     )
     speech = _make_speech_backend(args)
-    max_call_s = args.max_call_s if args.max_call_s is not None else DOMAIN_DEFAULT_MAX_CALL_S.get(domain, 240.0)
+    max_call_s = args.max_call_s if args.max_call_s is not None else DOMAIN_DEFAULT_MAX_CALL_S.get(domain, 420.0)
     limits = CallLimits(
         max_call_s=max_call_s,
         max_turns=args.max_turns,
         clock_mode=args.clock,
     )
     out_dir = out_dir.expanduser().resolve()
+    preset = getattr(args, "preset", PRESET_REGULAR)
     cfg = RunConfig(
         domain=domain,
         out_dir=out_dir,
@@ -154,6 +158,10 @@ async def _run_hold_single_domain(
         limits=limits,
         upstream_dir=upstream_dir,
         save_audio=not args.no_audio,
+        preset=preset,
+        trial_index=trial_index,
+        caller_voice=getattr(args, "caller_voice", None),
+        channel_override=getattr(args, "channel", None),
     )
 
     t0 = time.monotonic()
@@ -176,6 +184,8 @@ async def _run_hold_single_domain(
             "patch_manifest_sha256": load_patch_manifest().sha256,
             "domain": domain,
             "suite": getattr(args, "suite", None),
+            "preset": preset,
+            "trial_index": trial_index,
             "mode": args.mode,
             "split": split,
             "tasks_count": len(selected),
@@ -201,18 +211,21 @@ async def _run_hold_single_domain(
 
 async def _run_hold(args: argparse.Namespace) -> list[Path]:
     targets = _resolve_target_domains(args)
+    trials = max(1, int(getattr(args, "trials", 1) or 1))
     base_out = Path(args.out).expanduser().resolve()
     run_dirs: list[Path] = []
-    if len(targets) == 1:
-        dom, spl = targets[0]
-        await _run_hold_single_domain(args, domain=dom, split=spl, out_dir=base_out)
-        run_dirs.append(base_out)
-    else:
-        for dom, spl in targets:
-            sub_dir = base_out / dom
-            console.print(f"[bold cyan]=== Holding {dom} ({spl}) -> {sub_dir} ===[/bold cyan]")
-            await _run_hold_single_domain(args, domain=dom, split=spl, out_dir=sub_dir)
-            run_dirs.append(sub_dir)
+    for trial_idx in range(trials):
+        trial_root = base_out if trials == 1 else (base_out / f"trial_{trial_idx}")
+        if len(targets) == 1:
+            dom, spl = targets[0]
+            await _run_hold_single_domain(args, domain=dom, split=spl, out_dir=trial_root, trial_index=trial_idx)
+            run_dirs.append(trial_root)
+        else:
+            for dom, spl in targets:
+                sub_dir = trial_root / dom
+                console.print(f"[bold cyan]=== Holding {dom} ({spl}, preset={args.preset}, trial={trial_idx}) -> {sub_dir} ===[/bold cyan]")
+                await _run_hold_single_domain(args, domain=dom, split=spl, out_dir=sub_dir, trial_index=trial_idx)
+                run_dirs.append(sub_dir)
     return run_dirs
 
 
@@ -255,10 +268,28 @@ async def _run_mark(args: argparse.Namespace) -> dict[str, Any]:
             raw_scores[m] = scores
             summary = summarize_scores(scores)
             results_by_mode[m] = summary
-            out_file = run_dir / f"scores_{m}.jsonl"
+            out_suffix = f"_{args.tag}" if getattr(args, "tag", None) else ""
+            out_file = run_dir / f"scores_{m}{out_suffix}.jsonl"
             out_file.write_text(
                 "".join(json.dumps(s.to_dict(), ensure_ascii=False) + "\n" for s in scores),
                 encoding="utf-8",
+            )
+
+        all_lats = [
+            float(ms)
+            for r in call_records
+            for ms in (r.get("response_latencies_ms") or [])
+            if isinstance(ms, (int, float))
+        ]
+        all_lats.sort()
+        self_judge_flagged = any(
+            bool((s.judge_provenance or {}).get("self_judging_warning"))
+            for s in raw_scores.get("fast_fixed", [])
+        )
+        if self_judge_flagged:
+            console.print(
+                f"[yellow]WARNING: Judge '{args.judge_model}' shares a model family with agent '{agent_label}'. "
+                "Cross-check published leaderboards with an independent out-of-family judge (--tag).[/yellow]"
             )
 
         report: dict[str, Any] = {
@@ -266,6 +297,9 @@ async def _run_mark(args: argparse.Namespace) -> dict[str, Any]:
             "agent": agent_label,
             "judge_model": args.judge_model,
             "judge_reasoning": args.judge_reasoning,
+            "self_judging_warning": self_judge_flagged,
+            "median_response_ms": round(all_lats[len(all_lats) // 2], 1) if all_lats else None,
+            "p90_response_ms": round(all_lats[int(0.9 * (len(all_lats) - 1))], 1) if all_lats else None,
             "summaries": results_by_mode,
         }
         if "fast_fixed" in raw_scores and "upstream" in raw_scores:
@@ -278,7 +312,8 @@ async def _run_mark(args: argparse.Namespace) -> dict[str, Any]:
                 "cached_tokens": judge_client.usage_totals.cached_tokens,
                 "output_tokens": judge_client.usage_totals.output_tokens,
             }
-        (run_dir / "score_summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        summary_name = f"score_summary_{args.tag}.json" if getattr(args, "tag", None) else "score_summary.json"
+        (run_dir / summary_name).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         console.print_json(json.dumps(report, indent=2))
         return report
     finally:
@@ -338,7 +373,14 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--caller-voice", default=None)
         sp.add_argument("--agent-voice", default=None)
         sp.add_argument("--agent-url", default=None)
-        sp.add_argument("--channel", default="clean-16k", choices=["clean-16k", "telephony-8k"])
+        sp.add_argument(
+            "--preset",
+            default=PRESET_REGULAR,
+            choices=list(SUPPORTED_PRESETS),
+            help="Acoustic/persona preset: regular (default: 8 kHz mu-law telephony + Sierra background/burst noise + 1%% frame drops + muffling + multi-accent voices + side speech/backchannels) or control (clean 16 kHz).",
+        )
+        sp.add_argument("--trials", type=int, default=1, help="Number of trials per task for pass^k reliability (default: 1).")
+        sp.add_argument("--channel", default=None, choices=["clean-16k", "telephony-8k"], help="Optional low-level channel override.")
         sp.add_argument("--max-call-s", type=float, default=None, help="Per-call cap in seconds (defaults: 420s retail/airline/telecom/banking, 300s intake).")
         sp.add_argument("--max-turns", type=int, default=24)
         sp.add_argument("--clock", default="realtime", choices=["realtime", "fast"])
@@ -354,6 +396,7 @@ def build_parser() -> argparse.ArgumentParser:
     pm.add_argument("--judge-model", default="trelis:fast-chat", help="Judge LLM spec (or 'none' for deterministic-only).")
     pm.add_argument("--judge-reasoning", default="high", choices=["low", "medium", "high"])
     pm.add_argument("--judge-workers", type=int, default=32)
+    pm.add_argument("--tag", default=None, help="Optional output suffix (e.g. --tag neon) for cross-family dual-judging.")
 
     pr = sub.add_parser("run", help="Hold calls AND immediately mark in both fixed and upstream-compat modes.")
     _add_hold_args(pr)

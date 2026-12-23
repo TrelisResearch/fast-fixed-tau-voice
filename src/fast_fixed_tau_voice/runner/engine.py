@@ -26,6 +26,13 @@ from fast_fixed_tau_voice.patches.patch_engine import PatchedTask, apply_db_patc
 from fast_fixed_tau_voice.scoring.evaluator import _apply_initial_state
 from fast_fixed_tau_voice.simulator.caller import BlindCallerSimulator
 from fast_fixed_tau_voice.simulator.llm_client import ChatLLMClient
+from fast_fixed_tau_voice.speech.audio_effects import (
+    PRESET_REGULAR,
+    VERBOSITY_INSTRUCTIONS,
+    CallAudioChannel,
+    prepare_regular_overlay_clips,
+    sample_call_profile,
+)
 from fast_fixed_tau_voice.speech.audio_utils import (
     INPUT_RATE,
     OUTPUT_RATE,
@@ -35,7 +42,7 @@ from fast_fixed_tau_voice.speech.audio_utils import (
     trim_silence_pcm16,
 )
 from fast_fixed_tau_voice.speech.trelis_speech import MockSpeechBackend, SpeechBackend
-from fast_fixed_tau_voice.upstream import create_domain_environment, export_openai_tools
+from fast_fixed_tau_voice.upstream import create_domain_environment, export_openai_tools, load_upstream_noise_assets
 
 FRAME_SAMPLES = INPUT_RATE // 25  # 640 samples = 40 ms
 FRAME_S = FRAME_SAMPLES / float(INPUT_RATE)
@@ -74,6 +81,10 @@ class RunConfig:
     upstream_dir: Path | None = None
     save_audio: bool = True
     banking_retrieval: str = "bm25"
+    preset: str = PRESET_REGULAR
+    trial_index: int = 0
+    caller_voice: str | None = None
+    channel_override: str | None = None
 
 
 def resolve_agent_preset(
@@ -171,10 +182,18 @@ def _to_jsonable(val: Any) -> Any:
 class _LiveVoiceCall:
     """Manages audio framing, tool execution, and turn synchronization for one live voice call."""
 
-    def __init__(self, ws: Any, env: Any, limits: CallLimits) -> None:
+    def __init__(
+        self,
+        ws: Any,
+        env: Any,
+        limits: CallLimits,
+        *,
+        audio_channel: CallAudioChannel | None = None,
+    ) -> None:
         self.ws = ws
         self.env = env
         self.limits = limits
+        self.audio_channel = audio_channel
         self.started = time.monotonic()
         self.caller_queue: list[np.ndarray] = []
         self.caller_sent_chunks: list[np.ndarray] = []
@@ -189,13 +208,24 @@ class _LiveVoiceCall:
         self.barge_ins: list[float] = []
         self.closed_error: str | None = None
         self.fatal_exc: BaseException | None = None
+        self._agent_turn_speech_start: float | None = None
 
     def now(self) -> float:
         return time.monotonic() - self.started
 
+    def _current_agent_speaking_s(self, now: float) -> float:
+        if not self.agent_sounds:
+            return 0.0
+        last_start, last_end = self.agent_sounds[-1]
+        if now <= last_end + 0.3:
+            if self._agent_turn_speech_start is None:
+                self._agent_turn_speech_start = last_start
+            return max(0.0, now - self._agent_turn_speech_start)
+        self._agent_turn_speech_start = None
+        return 0.0
+
     async def speak_loop(self) -> None:
         silence = np.zeros(FRAME_SAMPLES, dtype=np.int16)
-        silence_bytes = silence.tobytes()
         fast = self.limits.clock_mode == "fast"
         try:
             next_due = self.now()
@@ -209,15 +239,19 @@ class _LiveVoiceCall:
                         await asyncio.sleep(wait)
                 else:
                     await asyncio.sleep(0.002)
-                if self.caller_queue:
-                    frame = self.caller_queue.pop(0)
-                    self.caller_sent_chunks.append(frame)
-                    payload = frame.tobytes()
+                caller_speaking = bool(self.caller_queue)
+                raw_frame = self.caller_queue.pop(0) if caller_speaking else silence
+                if self.audio_channel is not None:
+                    frame = self.audio_channel.process_frame(
+                        raw_frame,
+                        caller_is_speaking=caller_speaking,
+                        agent_speaking_s=self._current_agent_speaking_s(self.now()),
+                    )
                 else:
-                    self.caller_sent_chunks.append(silence)
-                    payload = silence_bytes
+                    frame = raw_frame
+                self.caller_sent_chunks.append(frame)
                 self.sent_frames += 1
-                await self.ws.send(payload)
+                await self.ws.send(frame.tobytes())
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -292,7 +326,10 @@ class _LiveVoiceCall:
 
     async def play_caller_pcm(self, pcm_16k: np.ndarray) -> tuple[float, float]:
         start = self.now()
+        self._agent_turn_speech_start = None
         if pcm_16k.size > 0:
+            if self.audio_channel is not None:
+                self.audio_channel.notify_new_caller_utterance()
             pad = (-pcm_16k.size) % FRAME_SAMPLES
             padded = np.pad(pcm_16k, (0, pad)) if pad else pcm_16k
             frames = padded.reshape(-1, FRAME_SAMPLES)
@@ -306,6 +343,10 @@ class _LiveVoiceCall:
                 await asyncio.sleep(0.01)
         end = self.now()
         return start, end
+
+    def first_agent_sound_after(self, since_s: float) -> float | None:
+        starts = [s for s, e in self.agent_sounds if e > since_s and s >= since_s - 0.05]
+        return min(starts) if starts else None
 
     async def wait_for_agent_reply(self, turn_start: float, caller_end: float) -> str:
         fast = self.limits.clock_mode == "fast"
@@ -413,12 +454,46 @@ async def _run_single_call(
             env.sync_tools()
         return _to_jsonable(res)
 
+    profile = sample_call_profile(
+        pt.domain,
+        pt.task_id,
+        preset=cfg.preset,
+        trial_index=cfg.trial_index,
+        explicit_voice=cfg.caller_voice,
+        channel_override=cfg.channel_override,
+    )
+    bg_noise_pcm: np.ndarray | None = None
+    burst_clips: list[np.ndarray] = []
+    side_clips: list[np.ndarray] = []
+    bc_clips: list[np.ndarray] = []
+    if profile.preset == PRESET_REGULAR and not isinstance(cfg.speech_backend, MockSpeechBackend):
+        noise_assets = load_upstream_noise_assets(cfg.upstream_dir)
+        if profile.bg_noise_name:
+            bg_noise_pcm = noise_assets["continuous"].get(profile.bg_noise_name)
+        burst_clips = [
+            noise_assets["bursts"][b]
+            for b in profile.burst_names
+            if b in noise_assets["bursts"]
+        ]
+        side_clips, bc_clips = await prepare_regular_overlay_clips(
+            cfg.speech_backend,
+            profile.caller_voice,
+        )
+    audio_channel = CallAudioChannel(
+        profile,
+        bg_noise_pcm=bg_noise_pcm,
+        burst_clips=burst_clips,
+        side_speech_clips=side_clips,
+        backchannel_clips=bc_clips,
+    )
+
     caller = BlindCallerSimulator(
         pt,
         caller_llm,
         user_tools_schema=user_tools,
         execute_user_tool=_exec_user_tool if user_tools else None,
         reasoning_effort="low",
+        verbosity_instruction=VERBOSITY_INSTRUCTIONS.get(profile.verbosity) if profile.preset == PRESET_REGULAR else None,
     )
 
     # Pre-synthesize a quiet-line opening turn BEFORE starting the paid agent WebSocket clock!
@@ -427,7 +502,9 @@ async def _run_single_call(
     if not pt.task.get("agent_opener"):
         pre_opening_step = await caller.opening_turn(agent_greeting="")
         if pre_opening_step.utterance:
-            pre_opening_pcm = await cfg.speech_backend.synthesize_16k(pre_opening_step.utterance)
+            pre_opening_pcm = await cfg.speech_backend.synthesize_16k(
+                pre_opening_step.utterance, voice=profile.caller_voice
+            )
 
     # Stagger session handshakes when provider enforces new-sessions-per-minute limits (e.g. Gemini Duplex)
     if cfg.agent_endpoint.handshake_stagger_s > 0:
@@ -458,9 +535,10 @@ async def _run_single_call(
             start_payload["voice_preset"] = cfg.agent_endpoint.voice
         await ws.send(json.dumps(start_payload))
 
-        live = _LiveVoiceCall(ws, env, cfg.limits)
+        live = _LiveVoiceCall(ws, env, cfg.limits, audio_channel=audio_channel)
         speak_task = asyncio.create_task(live.speak_loop())
         listen_task = asyncio.create_task(live.listen_loop())
+        response_latencies_ms: list[float] = []
 
         try:
             # Wait briefly to see if the agent greets first
@@ -489,13 +567,21 @@ async def _run_single_call(
             # Decide Turn 1 caller utterance
             if greeting_text and pre_opening_step is None:
                 step = await caller.opening_turn(agent_greeting=greeting_text)
-                caller_pcm = await cfg.speech_backend.synthesize_16k(step.utterance) if step.utterance else np.zeros(0, dtype=np.int16)
+                caller_pcm = (
+                    await cfg.speech_backend.synthesize_16k(step.utterance, voice=profile.caller_voice)
+                    if step.utterance
+                    else np.zeros(0, dtype=np.int16)
+                )
             elif pre_opening_step is not None:
                 step = pre_opening_step
                 caller_pcm = pre_opening_pcm
             else:
                 step = await caller.opening_turn(agent_greeting="")
-                caller_pcm = await cfg.speech_backend.synthesize_16k(step.utterance) if step.utterance else np.zeros(0, dtype=np.int16)
+                caller_pcm = (
+                    await cfg.speech_backend.synthesize_16k(step.utterance, voice=profile.caller_voice)
+                    if step.utterance
+                    else np.zeros(0, dtype=np.int16)
+                )
 
             recorded_assistant_call_count = 0
             for turn_idx in range(1, cfg.limits.max_turns + 1):
@@ -530,6 +616,14 @@ async def _run_single_call(
 
                 reply_outcome = await live.wait_for_agent_reply(t_start, caller_end)
                 reply_end = live.now()
+                first_sound_s = live.first_agent_sound_after(caller_end)
+                resp_ms = (
+                    round(max(0.0, (first_sound_s - caller_end) * 1000.0), 1)
+                    if first_sound_s is not None
+                    else None
+                )
+                if resp_ms is not None:
+                    response_latencies_ms.append(resp_ms)
 
                 new_agent_calls = live.tool_calls[recorded_assistant_call_count:]
                 recorded_assistant_call_count = len(live.tool_calls)
@@ -547,6 +641,7 @@ async def _run_single_call(
                         "endpoint_text": ep_text,
                         "start_s": round(caller_end, 3),
                         "end_s": round(reply_end, 3),
+                        "response_ms": resp_ms,
                         "outcome": reply_outcome,
                         "tool_calls": new_agent_calls,
                     }
@@ -562,7 +657,7 @@ async def _run_single_call(
                 # Generate caller's blind response from ASR text ONLY
                 step = await caller.reply_to_agent(blind_text)
                 caller_pcm = (
-                    await cfg.speech_backend.synthesize_16k(step.utterance)
+                    await cfg.speech_backend.synthesize_16k(step.utterance, voice=profile.caller_voice)
                     if step.utterance
                     else np.zeros(0, dtype=np.int16)
                 )
@@ -587,17 +682,30 @@ async def _run_single_call(
     agent_transcript = " ".join(
         t["text"] for t in turns if t.get("role") == "assistant" and t.get("text")
     ).strip()
+    sorted_lats = sorted(response_latencies_ms)
+    median_resp_ms = (
+        round(sorted_lats[len(sorted_lats) // 2], 1) if sorted_lats else None
+    )
+    p90_resp_ms = (
+        round(sorted_lats[int(0.9 * (len(sorted_lats) - 1))], 1) if sorted_lats else None
+    )
 
     return {
         "domain": pt.domain,
         "task_id": pt.task_id,
         "mode": pt.mode,
+        "preset": cfg.preset,
+        "trial_index": cfg.trial_index,
         "agent": cfg.agent_endpoint.name,
         "agent_label": cfg.agent_endpoint.label,
         "caller_model": caller_llm.model_id,
         "stop_reason": stop_reason,
         "wall_s": wall_s,
         "turn_count": sum(1 for t in turns if t.get("role") == "user"),
+        "median_response_ms": median_resp_ms,
+        "p90_response_ms": p90_resp_ms,
+        "response_latencies_ms": response_latencies_ms,
+        "audio_effects": audio_channel.stats(),
         "agent_transcript": agent_transcript,
         "turns": turns,
         "tool_calls": all_tool_calls,

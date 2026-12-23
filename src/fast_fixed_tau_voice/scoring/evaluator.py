@@ -758,11 +758,13 @@ async def evaluate_call(
                 nl_match = all(c["met"] for c in checks)
                 details["nl_assertions"] = checks
                 judge_model = getattr(judge_client, "model_id", str(judge_client))
+                a_low = (agent_model_label or "").lower()
+                j_low = judge_model.lower()
                 self_judging = bool(
                     agent_model_label
-                    and any(
-                        fam in agent_model_label.lower() and fam in judge_model.lower()
-                        for fam in ("gemini", "gpt", "claude", "deepseek")
+                    and (
+                        any(fam in a_low and fam in j_low for fam in ("gemini", "gpt", "claude", "deepseek", "trelis"))
+                        or ("cascade" in a_low and "fast-chat" in j_low)
                     )
                 )
                 judge_prov = {

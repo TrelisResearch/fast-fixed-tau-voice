@@ -84,6 +84,7 @@ class BlindCallerSimulator:
         user_tools_schema: list[dict[str, Any]] | None = None,
         execute_user_tool: Any | None = None,
         reasoning_effort: str = "low",
+        verbosity_instruction: str | None = None,
     ) -> None:
         self.pt = pt
         self.llm = llm_client
@@ -91,10 +92,11 @@ class BlindCallerSimulator:
         self.execute_user_tool = execute_user_tool
         self.reasoning_effort = reasoning_effort
         self.scenario_text = format_user_scenario(pt.task)
+        extra = f"\n\n{verbosity_instruction.strip()}" if verbosity_instruction else ""
         self.messages: list[dict[str, Any]] = [
             {
                 "role": "system",
-                "content": f"{CALLER_SYSTEM_TEMPLATE}\n\n=== YOUR CUSTOMER SCENARIO ===\n{self.scenario_text}",
+                "content": f"{CALLER_SYSTEM_TEMPLATE}{extra}\n\n=== YOUR CUSTOMER SCENARIO ===\n{self.scenario_text}",
             }
         ]
         self.turn_count = 0
