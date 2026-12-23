@@ -18,6 +18,19 @@ Running upstream `tau2-bench` in voice mode is slow, throttled by hardcoded Elev
 
 Every fix lives transparently in [src/fast_fixed_tau_voice/patches/patches.json](src/fast_fixed_tau_voice/patches/patches.json). Running `fast-fixed-tau-voice mark <run_dir> --compat both` scores the **exact same saved calls** under both `fast_fixed` and raw `upstream` scoring side-by-side.
 
+## Baseline Results (`--suite voice-v2`, 150 Tasks, 600 Live Calls)
+
+Measured with blind `streaming-transcription-1` caller hearing, `streaming-text-to-speech-1` caller audio, `trelis:fast-chat` low-reasoning caller and high-reasoning NL-assertion judge (`420s` per-call cap, `0/600` simulator faults, `0` gold replay errors):
+
+| Voice Agent | `fast_fixed` (`150` tasks) | 95% Wilson CI | `upstream` (`150` tasks) | Retail (`50`) | Airline (`50`) | Telecom (`50`) | Mean Cost / Call |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Gemini Live 1** | **86.7%** (`130/150`) | `[80.3%, 91.2%]` | `92.7%` (`139/150`) | `84.0%` | `82.0%` | `94.0%` | `$0.26` |
+| **Gemini Live Duplex 1** | **86.7%** (`130/150`) | `[80.3%, 91.2%]` | `90.0%` (`135/150`) | `86.0%` | `78.0%` | `96.0%` | `$0.42` |
+| **Trelis Cascade** | **80.0%** (`120/150`) | `[72.9%, 85.6%]` | `84.7%` (`127/150`) | `76.0%` | `78.0%` | `86.0%` | **`$0.05`** |
+| **GPT-Live 1.2 (Terra)** | **73.3%** (`110/150`) | `[65.7%, 79.8%]` | `82.7%` (`124/150`) | `72.0%` | `68.0%` | `80.0%` | `$0.18` |
+
+Across all 600 live calls, `fast_fixed` blocked `41` upstream loophole passes and rescued `6` broken-gold tasks (`+3.3` to `+9.3 pp` upstream inflation).
+
 ## Quickstart (One Key: `TRELIS_API_KEY`)
 
 ```bash
