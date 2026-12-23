@@ -7,9 +7,9 @@ Fleet rules: read `/home/user/factory/fleet/rules.md` before starting work.
 ## Commands
 
 - `uv sync --extra dev`: install runtime and test dependencies.
-- `uv run fast-fixed-tau-voice fetch`: sparse-checkout pinned upstream `tau2-bench` data (~150 MB in `~/.cache/fast-fixed-tau-voice`).
-- `uv run fast-fixed-tau-voice audit-check --domain all --split voice-clean`: verify 0 gold WRITE replay errors across all 5 domains.
-- `uv run pytest -q && uv run ruff check src tests`: run full test suite (23+ tests including loophole proofs) and lint before every PR.
+- `uv run fast-fixed-tau-voice fetch`: sparse-checkout pinned upstream `tau2-bench` data (~40 MB in `~/.cache/fast-fixed-tau-voice`, including Sierra's verified background/burst noise WAVs).
+- `uv run fast-fixed-tau-voice audit-check`: verify 0 gold WRITE replay errors across all 5 domains.
+- `uv run pytest -q && uv run ruff check src tests`: run full test suite (28 tests including loophole proofs, audio effects, and judge truncation guards) and lint before every PR.
 
 ## Standing rules
 

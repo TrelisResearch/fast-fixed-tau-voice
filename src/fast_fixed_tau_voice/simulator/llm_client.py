@@ -1,8 +1,8 @@
 """Unified async LLM client for caller simulation and parallel binary NL-assertion judging.
 
 Supported model spec formats:
-- `trelis:fast-chat` (or `trelis:fast-chat-1`): Single-key Trelis API `POST /v1/chat/completions` (`TRELIS_API_KEY`).
-- `openrouter:<model>` (e.g. `openrouter:deepseek/deepseek-v3.2`, `openrouter:openai/gpt-4.1-mini`): `OPENROUTER_API_KEY`.
+- `trelis:fast-chat` (or `trelis:fast-chat-1`): Single-key Trelis API `POST /v1/chat/completions` (`TRELIS_API_KEY`, backed by DeepSeek V4.1 Flash).
+- `openrouter:<model>` (e.g. `openrouter:deepseek/deepseek-v4.1-flash`, `openrouter:google/gemini-4-neon`): `OPENROUTER_API_KEY`.
 - `openai:<model>` (e.g. `openai:gpt-6-luna`, `openai:gpt-6.1-terra`, `openai:gpt-6.3-astra`): `OPENAI_DIRECT_API_KEY` or `OPENAI_API_KEY`.
 - `gemini:<model>` (e.g. `gemini:gemini-4-neon`, `gemini:gemini-2.5-flash`): `GEMINI_DIRECT_API_KEY` or `GEMINI_API_KEY`.
 - `local:<model>@http://127.0.0.1:8000/v1`: Any local OpenAI-compatible vLLM / Ollama / SGLang endpoint.
