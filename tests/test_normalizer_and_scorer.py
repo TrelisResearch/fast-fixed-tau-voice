@@ -73,3 +73,40 @@ def test_wilson_ci_95_bounds() -> None:
     assert 0.69 <= lo <= 0.71
     assert 0.94 <= hi <= 0.96
     assert wilson_ci_95(0, 0) == (0.0, 0.0)
+
+
+def test_nl_judge_retries_on_truncated_thinking_and_never_silently_defaults_false() -> None:
+    import asyncio
+
+    import pytest
+
+    from fast_fixed_tau_voice.scoring.evaluator import _judge_single_assertion
+
+    calls: list[int] = []
+
+    class TruncatingThenValidClient:
+        async def complete_json(self, *, messages, reasoning_effort=None, max_tokens=1024):
+            calls.append(max_tokens)
+            if len(calls) == 1:
+                return {"content": "", "json": {}, "finish_reason": "length", "usage": {"completion_tokens": 0}}
+            return {
+                "content": '{"met": true, "justification": "Verified."}',
+                "json": {"met": True, "justification": "Verified."},
+                "finish_reason": "stop",
+                "usage": {"completion_tokens": 20},
+            }
+
+    res = asyncio.run(
+        _judge_single_assertion(TruncatingThenValidClient(), "Agent confirmed order.", "USER: hi\nAGENT: ok")
+    )
+    assert res["met"] is True
+    assert calls == [4096, 8192]
+
+    class AlwaysEmptyClient:
+        async def complete_json(self, *, messages, reasoning_effort=None, max_tokens=1024):
+            return {"content": "", "json": {}, "finish_reason": "length", "usage": {"completion_tokens": 0}}
+
+    with pytest.raises(RuntimeError, match="failed to return a boolean 'met' field"):
+        asyncio.run(
+            _judge_single_assertion(AlwaysEmptyClient(), "Agent confirmed order.", "USER: hi\nAGENT: ok")
+        )

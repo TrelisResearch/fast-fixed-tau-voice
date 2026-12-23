@@ -590,15 +590,34 @@ async def _judge_single_assertion(
             "content": f"CALL TRANSCRIPT & TOOL TRACE:\n{transcript_text}\n\nASSERTION TO CHECK:\n{assertion}",
         },
     ]
-    resp = await llm_client.complete_json(messages=messages, reasoning_effort=reasoning_effort, max_tokens=512)
-    parsed = resp.get("json") or {}
-    met = bool(parsed.get("met", False))
-    return {
-        "assertion": assertion,
-        "met": met,
-        "justification": str(parsed.get("justification") or "").strip(),
-        "usage": resp.get("usage"),
-    }
+    # Reasoning/thinking models (e.g. Gemini 4 Neon, OpenAI reasoning models) count thinking
+    # tokens inside max_tokens / max_completion_tokens. Use a generous budget and never silently
+    # default truncated/empty JSON output to met=False.
+    token_budget = 4096 if reasoning_effort else 1024
+    last_resp: dict[str, Any] | None = None
+    for _attempt in range(1, 4):
+        resp = await llm_client.complete_json(
+            messages=messages,
+            reasoning_effort=reasoning_effort,
+            max_tokens=token_budget,
+        )
+        last_resp = resp
+        parsed = resp.get("json") or {}
+        if isinstance(parsed.get("met"), bool):
+            return {
+                "assertion": assertion,
+                "met": parsed["met"],
+                "justification": str(parsed.get("justification") or "").strip(),
+                "usage": resp.get("usage"),
+            }
+        # Expand budget if the model ran out of tokens while thinking.
+        if resp.get("finish_reason") == "length" or not (resp.get("content") or "").strip():
+            token_budget = min(16384, token_budget * 2)
+    raise RuntimeError(
+        f"NL judge failed to return a boolean 'met' field after 3 attempts "
+        f"(finish_reason={(last_resp or {}).get('finish_reason')!r}, "
+        f"content={(last_resp or {}).get('content', '')[:200]!r})"
+    )
 
 
 def _extract_agent_transcript(call_record: dict[str, Any]) -> str:
