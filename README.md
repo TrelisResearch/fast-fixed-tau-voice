@@ -120,15 +120,18 @@ uv run fast-fixed-tau-voice run \
 
 ## Supported Voice Agent Adapters
 
-| `--agent` | Endpoint | Default Concurrency |
-| --- | --- | --- |
-| `cascade` | `WS wss://api.trelis.com/v1/duplex/speech?model=cascade` (ZDR) | `16` (up to `32` on top-up tiers; auto-backs off on lower caps) |
-| `gemini-live` | `gemini-live-1` (Live Interactions API) | `36` |
-| `gemini-live-duplex` | `gemini-live-duplex-1` (staggered 1.35 s opens for Google's 50/min cap) | `24` |
-| `gpt-live` / `gpt-live-luna` | `gpt-live-1.2` + `gpt-6-luna` reasoner | `36` |
-| `gpt-live-terra` | `gpt-live-1.2` + `gpt-6.1-terra` reasoner | `36` |
-| `gpt-live-astra` | `gpt-live-1.2` + `gpt-6.3-astra` reasoner | `36` |
-| `mock-do-nothing` / `mock-turn1-transfer` | In-memory deterministic mocks for CI and loophole checks | `16` |
+| `--agent` | Endpoint / Model | API Key Env | Default Concurrency |
+| --- | --- | --- | --- |
+| `cascade` | `wss://api.trelis.com/v1/duplex/speech?model=cascade` (ZDR) | `TRELIS_API_KEY` | `16` (up to `32` on top-up tiers; auto-backs off on lower caps) |
+| `gemini-live` | `gemini-live-1` (Live Interactions API) | `GEMINI_API_KEY` | `36` |
+| `gemini-live-duplex` | `gemini-live-duplex-1` (staggered 1.35 s opens for Google's 50/min cap) | `GEMINI_API_KEY` | `24` |
+| `gpt-live` / `gpt-live-luna` | `gpt-live-1.2` + `gpt-6-luna` reasoner | `OPENAI_API_KEY` | `36` |
+| `gpt-live-terra` | `gpt-live-1.2` + `gpt-6.1-terra` reasoner | `OPENAI_API_KEY` | `36` |
+| `gpt-live-astra` | `gpt-live-1.2` + `gpt-6.3-astra` reasoner | `OPENAI_API_KEY` | `36` |
+| `fish-realtime` (`fish`, `fish-audio`) | `wss://api.fish.audio/v1/realtime?model=realtime-1-mini` (OpenAI Realtime GA) | `FISH_API_KEY` | `16` |
+| `phonic` (`phonic-1`) | `wss://api.phonic.ai/v1/sts/ws` (`phonic-1`, `pcm_16000` in/out, strict WS tools) | `PHONIC_API_KEY` | `8` |
+| `rime-prism` (`rime`, `prism`) | `wss://prism.api.rime.ai/v1/realtime` (`prism`, 16 kHz in / 24 kHz out) | `RIME_API_KEY` | `8` |
+| `mock-do-nothing` / `mock-turn1-transfer` | In-memory deterministic mocks for CI and loophole checks | None | `16` |
 
 ## Official Sierra Benchmark Suites and Parallel Speed
 

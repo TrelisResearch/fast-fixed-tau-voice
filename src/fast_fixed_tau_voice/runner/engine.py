@@ -18,9 +18,16 @@ from typing import Any
 import numpy as np
 
 from fast_fixed_tau_voice.agents.base import AgentEndpoint, AgentOpener, Rejected
+from fast_fixed_tau_voice.agents.fish_realtime import (
+    FISH_REALTIME_SYSTEMS,
+    FISH_REALTIME_URL,
+    open_fish_realtime_socket,
+)
 from fast_fixed_tau_voice.agents.gemini_live import GEMINI_LIVE_URL, GEMINI_SYSTEMS, open_gemini_socket
 from fast_fixed_tau_voice.agents.gpt_live import GPT_LIVE_SYSTEMS, GPT_LIVE_URL, open_gpt_live_socket
 from fast_fixed_tau_voice.agents.mock_agent import open_mock_socket
+from fast_fixed_tau_voice.agents.phonic import PHONIC_STS_URL, PHONIC_SYSTEMS, open_phonic_socket
+from fast_fixed_tau_voice.agents.rime_prism import RIME_PRISM_SYSTEMS, RIME_PRISM_URL, open_rime_prism_socket
 from fast_fixed_tau_voice.agents.trelis_cascade import TRELIS_CASCADE_URL, open_trelis_cascade_socket
 from fast_fixed_tau_voice.patches.patch_engine import PatchedTask, apply_db_patches
 from fast_fixed_tau_voice.scoring.evaluator import _apply_initial_state
@@ -145,6 +152,42 @@ def resolve_agent_preset(
         )
         return ep, open_gpt_live_socket
 
+    if norm in ("fish", "fish-audio", "fish-realtime", "realtime-1-mini"):
+        ep = AgentEndpoint(
+            name="fish-realtime",
+            url=ws_url or FISH_REALTIME_URL,
+            label="Fish Audio Realtime (realtime-1-mini)",
+            voice=voice,
+            concurrency=concurrency or 16,
+            handshake_stagger_s=0.1,
+            settings=FISH_REALTIME_SYSTEMS["fish-realtime"],
+        )
+        return ep, open_fish_realtime_socket
+
+    if norm in ("phonic", "phonic-1"):
+        ep = AgentEndpoint(
+            name="phonic",
+            url=ws_url or PHONIC_STS_URL,
+            label="Phonic STS (phonic-1)",
+            voice=voice,
+            concurrency=concurrency or 8,
+            handshake_stagger_s=0.2,
+            settings=PHONIC_SYSTEMS["phonic"],
+        )
+        return ep, open_phonic_socket
+
+    if norm in ("rime", "rime-prism", "prism"):
+        ep = AgentEndpoint(
+            name="rime-prism",
+            url=ws_url or RIME_PRISM_URL,
+            label="Rime Prism (prism)",
+            voice=voice,
+            concurrency=concurrency or 8,
+            handshake_stagger_s=0.2,
+            settings=RIME_PRISM_SYSTEMS["rime-prism"],
+        )
+        return ep, open_rime_prism_socket
+
     if norm in ("mock-do-nothing", "mock-turn1-transfer", "mock-scripted"):
         behavior = norm.replace("mock-", "").replace("-", "_")
         ep = AgentEndpoint(
@@ -158,7 +201,8 @@ def resolve_agent_preset(
 
     raise ValueError(
         f"Unknown agent preset '{agent_name}'. Choose from: cascade, gemini-live, gemini-live-duplex, "
-        "gpt-live, gpt-live-luna, gpt-live-terra, gpt-live-astra, mock-do-nothing, mock-turn1-transfer."
+        "gpt-live, gpt-live-luna, gpt-live-terra, gpt-live-astra, fish-realtime, phonic, rime-prism, "
+        "mock-do-nothing, mock-turn1-transfer."
     )
 
 

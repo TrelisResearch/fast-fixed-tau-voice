@@ -348,7 +348,11 @@ def build_parser() -> argparse.ArgumentParser:
             help="Sierra benchmark suite: voice-v2 (150: retail/airline/telecom 50 each), voice-v1 (278), banking (57 clean / 97 total), entity (200).",
         )
         sp.add_argument("--domain", default=None, choices=list(SUPPORTED_DOMAINS), help="Run a single domain instead of a full suite.")
-        sp.add_argument("--agent", required=True, help="cascade | gemini-live | gemini-live-duplex | gpt-live | gpt-live-terra | gpt-live-astra | mock-*")
+        sp.add_argument(
+            "--agent",
+            required=True,
+            help="cascade | gemini-live | gemini-live-duplex | gpt-live | gpt-live-terra | gpt-live-astra | fish-realtime | phonic | rime-prism | mock-*",
+        )
         sp.add_argument("--out", required=True, help="Output directory for calls.jsonl, WAVs, and score summaries.")
         sp.add_argument("--limit", type=int, default=None, help="Optional stratified pilot cap per domain (omit to run the full suite).")
         sp.add_argument("--tasks", default=None, help="Comma-separated explicit task IDs.")
